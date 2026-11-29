@@ -71,6 +71,41 @@ export async function searchPlaces(q: string, near: LatLng, lang: 'he' | 'en', s
       if (results.length === 0 || other.some((r) => /[\u0590-\u05FF]/.test(r.name))) results = other;
     } catch (e) { if (signal.aborted) throw e; }
   }
+  // "street number city": a house number the map doesn't know (common in small towns).
+  // Photon then offers the same number on other streets or in other cities ("אילת 21" in Tel Aviv).
+  // Only results on the typed street, in the typed city, count; otherwise Mapbox is asked, and if no one
+  // knows the number, the street itself is offered with the number, on the street's spot.
+  const parts = q.match(/^(.*?\D)\s*(\d+)\s*,?\s*(.*)$/);
+  if (parts) {
+    const streetPart = parts[1].replace(/[,\s]+$/, '').trim();
+    const num = parts[2];
+    const cityPart = parts[3].replace(/^[,\s]+/, '').trim();
+    const inCity = (r: GeoResult) => !cityPart || (r.detail || r.name).includes(cityPart);
+    const onStreet = (r: GeoResult) => r.name.includes(streetPart);
+    const hasNum = (r: GeoResult) => new RegExp(`(^|\\D)${num}(\\D|$)`).test(r.name);
+    const exact = (r: GeoResult) => hasNum(r) && onStreet(r) && inCity(r);
+    if (streetPart && !results.some(exact)) {
+      let found: GeoResult[] = [];
+      try { found = (await mapbox(q, near, lang, signal)).filter(exact); } catch (e) { if (signal.aborted) throw e; }
+      if (!found.length) {
+        try {
+          const street = (await photon(`${streetPart} ${cityPart}`.trim(), near, lang, signal))
+            .find((r) => !/\d/.test(r.name) && onStreet(r) && inCity(r));
+          if (street) {
+            found = [{
+              name: `${street.name} ${num}`,
+              detail: [street.detail, lang === 'en' ? 'approximate spot on the street' : 'מיקום משוער ברחוב'].filter(Boolean).join(' · '),
+              point: street.point,
+            }];
+          }
+        } catch (e) { if (signal.aborted) throw e; }
+      }
+      // when a city was typed, results in other cities only confuse
+      if (found.length) results = [...found, ...results.filter(inCity)];
+    } else if (streetPart) {
+      results = [...results.filter(exact), ...results.filter((r) => !exact(r) && inCity(r))];
+    }
+  }
   const unique: GeoResult[] = [];
   for (const r of results) {
     if (!unique.some((u) => meters(u.point, r.point) < 60)) unique.push(r);

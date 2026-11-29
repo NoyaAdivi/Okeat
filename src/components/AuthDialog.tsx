@@ -7,6 +7,7 @@ import Modal from './Modal';
 import { friendly } from '@/lib/errors';
 import GoogleButton, { GOOGLE_CLIENT_ID, goToGoogle } from './GoogleButton';
 import { announceSignedIn } from './SignedInNote';
+import { hereForReturn, rememberReturn } from '@/lib/returnTo';
 
 interface Props {
   sb: SupabaseClient;
@@ -18,7 +19,7 @@ interface Props {
 }
 
 const callbackUrl = () =>
-  `${window.location.origin}/auth/callback?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+  `${window.location.origin}/auth/callback?next=${encodeURIComponent(hereForReturn())}`;
 
 const LAST_EMAIL = 'okeat-last-email';
 
@@ -57,7 +58,8 @@ export default function AuthDialog({ sb, reason, startWithCode, onClose }: Props
       const u = data.session?.user;
       if (startUser.current === undefined) { startUser.current = u && !u.is_anonymous ? u.id : null; return; }
       if (live && u && !u.is_anonymous && u.id !== startUser.current) {
-        const url = new URL(window.location.href);
+        // back to the same page and the same open place, signed in
+        const url = new URL(hereForReturn(), window.location.origin);
         url.searchParams.set('signed_in', '1');
         window.location.replace(url.toString());
       }
@@ -84,7 +86,7 @@ export default function AuthDialog({ sb, reason, startWithCode, onClose }: Props
   const google = async () => {
     setError('');
     if (GOOGLE_CLIENT_ID) {
-      goToGoogle(`${location.pathname}${location.search}`).catch((e) => setError(friendly(e, L.lang)));
+      goToGoogle(hereForReturn()).catch((e) => setError(friendly(e, L.lang)));
       return;
     }
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callbackUrl() } });
@@ -100,6 +102,7 @@ export default function AuthDialog({ sb, reason, startWithCode, onClose }: Props
       return;
     }
     setState('sending');
+    rememberReturn();
     const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: callbackUrl() } });
     if (error) {
       setState('idle');
@@ -127,6 +130,7 @@ export default function AuthDialog({ sb, reason, startWithCode, onClose }: Props
       return;
     }
     setResending(true);
+    rememberReturn();
     const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: callbackUrl() } });
     setResending(false);
     if (error) { setError(authMessage(error)); return; }

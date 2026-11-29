@@ -10,6 +10,8 @@ export default function ErrorWatcher() {
     const onRejection = (e: PromiseRejectionEvent) => {
       // A failed image or script load (often an ad blocker) rejects with a bare Event, which says nothing useful.
       if (typeof Event !== 'undefined' && e.reason instanceof Event) return;
+      // A request cancelled on purpose (the person moved the map or left the page) is not a problem.
+      if (e.reason?.name === 'AbortError') return;
       const msg = String(e.reason?.message ?? e.reason ?? '');
       if (!staleVersion(msg)) logClientError(msg);
     };

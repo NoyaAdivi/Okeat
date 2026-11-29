@@ -301,6 +301,28 @@ function markerButton(p: MapPoint, selected: boolean, onClick: () => void): HTML
   return el;
 }
 
+/**
+ * Some devices report WebGL but their graphics card can't really draw (for example "UBO size exceeds device limit 0").
+ * Check before starting the map, so those people get the kind message instead of an empty map.
+ * Only clear failures count: if the check itself can't tell, let the map try as before.
+ */
+function canDrawMap(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl2 = canvas.getContext('webgl2') as WebGL2RenderingContext | null;
+    if (gl2) {
+      const limit = gl2.getParameter(gl2.MAX_UNIFORM_BLOCK_SIZE);
+      gl2.getExtension('WEBGL_lose_context')?.loseContext();
+      return typeof limit !== 'number' || limit >= 16384;
+    }
+    const gl1 = canvas.getContext('webgl') ?? canvas.getContext('experimental-webgl');
+    (gl1 as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl1;
+  } catch {
+    return true;
+  }
+}
+
 export default function MapView({
   initialCenter, user, places, selectedId, route, focus, onSelect, onUserMove, onTurned, picking = false, onPick, centerGetter, follow = false, onCenter, onUserDrag, lang = 'he',
 }: Props) {
@@ -338,6 +360,7 @@ export default function MapView({
 
     let map: mapboxgl.Map;
     try {
+      if (!canDrawMap()) throw new Error('graphics card cannot draw the map');
       map = new mapboxgl.Map({
         container: container.current,
         style: isDarkNow() ? STYLES.dark : STYLES.light,

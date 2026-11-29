@@ -29,6 +29,7 @@ import CommunityQueue from './CommunityQueue';
 import AccountButton from './AccountButton';
 import AuthDialog from './AuthDialog';
 import { logClientError } from '@/lib/errorLog';
+import { OPEN_PLACE } from '@/lib/returnTo';
 import AddPlaceDialog from './AddPlaceDialog';
 import CertificateDialog from './CertificateDialog';
 import AddInfoDialog from './AddInfoDialog';
@@ -652,6 +653,15 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   useEffect(() => () => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
   }, []);
+
+  // The open place, so signing in comes back to it (see lib/returnTo).
+  useEffect(() => {
+    try {
+      if (selectedId) sessionStorage.setItem(OPEN_PLACE, selectedId);
+      else sessionStorage.removeItem(OPEN_PLACE);
+    } catch { /* private window */ }
+  }, [selectedId]);
+  useEffect(() => () => { try { sessionStorage.removeItem(OPEN_PLACE); } catch { /* private window */ } }, []);
 
   // 7. Deep link: /?place=<id>
   const openedInitial = useRef(false);

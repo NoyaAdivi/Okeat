@@ -2148,8 +2148,30 @@ a.dash-city { color: inherit; text-decoration: none; }
 .cz { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
 .cz legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
 .cz-search { border: 2px solid var(--line); border-radius: 14px; padding: 9px 12px; background: var(--surface); color: var(--ink); font: inherit; }
-.cz-groups { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.cz-groups-wrap { position: relative; min-width: 0; }
+.cz-groups { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scroll-behavior: smooth; scrollbar-width: none; }
 .cz-groups::-webkit-scrollbar { display: none; }
+/* soft fade where more groups wait, so the row never looks cut */
+.cz-groups-wrap::before, .cz-groups-wrap::after { content: ""; position: absolute; inset-block: 0; width: 46px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.cz-groups-wrap::before { inset-inline-start: 0; background: linear-gradient(to left, var(--surface) 35%, transparent); }
+.cz-groups-wrap::after { inset-inline-end: 0; background: linear-gradient(to right, var(--surface) 35%, transparent); }
+[dir="ltr"] .cz-groups-wrap::before { background: linear-gradient(to right, var(--surface) 35%, transparent); }
+[dir="ltr"] .cz-groups-wrap::after { background: linear-gradient(to left, var(--surface) 35%, transparent); }
+.cz-groups-wrap.at-back::before, .cz-groups-wrap.at-next::after { opacity: 1; }
+.cz-arrow { position: absolute; top: 50%; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0 0 2px; border: 0; border-radius: 50%; background: var(--peach-soft); color: var(--peach-deep); font: inherit; font-size: 1.125rem; font-weight: 800; line-height: 1; cursor: pointer; box-shadow: var(--shadow-sm); transform: translateY(-50%); transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); animation: cz-arrow-in .25s ease; }
+.cz-arrow.back { inset-inline-start: 0; }
+.cz-arrow.next { inset-inline-end: 0; animation: cz-arrow-in .25s ease, cz-nudge 2.4s ease-in-out .6s 2; }
+.cz-arrow:hover { transform: translateY(-50%) scale(1.12); }
+[dir="ltr"] .cz-arrow { transform: translateY(-50%) scaleX(-1); }
+[dir="ltr"] .cz-arrow:hover { transform: translateY(-50%) scaleX(-1) scale(1.12); }
+@keyframes cz-arrow-in { from { opacity: 0; } }
+@keyframes cz-nudge { 0%, 70%, 100% { translate: 0; } 80% { translate: -4px; } 90% { translate: 0; } }
+[dir="ltr"] .cz-arrow.next { animation-name: cz-arrow-in, cz-nudge-ltr; }
+@keyframes cz-nudge-ltr { 0%, 70%, 100% { translate: 0; } 80% { translate: 4px; } 90% { translate: 0; } }
+/* a small pastel line that shows where in the row you are */
+.cz-line { display: block; width: 72px; height: 4px; margin: 2px auto 0; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.cz-line i { display: block; height: 100%; border-radius: 4px; background: var(--peach-deep); transition: margin .15s linear; }
+@media (prefers-reduced-motion: reduce) { .cz-groups { scroll-behavior: auto; } .cz-arrow { animation: none; transition: none; } }
 .cz-groups button { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
 .cz-groups button[aria-selected="true"] { background: color-mix(in srgb, var(--peach-deep) 20%, var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--peach-deep) 45%, transparent); }
 .cz-groups button b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--peach-deep); color: #fff; font-size: 0.6875rem; line-height: 18px; text-align: center; }
