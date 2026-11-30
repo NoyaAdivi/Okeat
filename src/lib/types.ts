@@ -47,7 +47,7 @@ export const LEVELS: Record<Need, LevelInfo[]> = {
   ],
   gluten_free: [
     { value: 'menu', label: 'תפריט ללא גלוטן', en: 'Gluten-free menu', rank: 1, note: 'מוכן במטבח משותף. יש סיכון לזיהום צולב.', noteEn: 'Made in a shared kitchen. There is a risk of cross-contamination.' },
-    { value: 'kitchen', label: 'מטבח נפרד', en: 'Separate kitchen', rank: 2, note: 'מתאים לצליאקים.', noteEn: 'Suitable for people with celiac disease.' },
+    { value: 'kitchen', label: 'ללא גלוטן, מטבח נפרד', en: 'Gluten-free, separate kitchen', rank: 2, note: 'מתאים לצליאקים.', noteEn: 'Suitable for people with celiac disease.' },
   ],
   vegetarian: [
     { value: 'options', label: 'יש מנות צמחוניות', en: 'Vegetarian options', rank: 1 },
