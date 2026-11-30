@@ -344,7 +344,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     if (!user || user.is_anonymous) { setQueue([]); setQueueLoading(false); return; }
     let cancelled = false;
     setQueueLoading(true);
-    fetchQueue(sb, { ...(me ?? searchCenter), radiusM: 8000 })
+    fetchQueue(sb, { ...(me ?? searchCenter) })
       .then((rows) => !cancelled && setQueue(rows))
       .catch(() => !cancelled && setQueue([]))
       .finally(() => !cancelled && setQueueLoading(false));

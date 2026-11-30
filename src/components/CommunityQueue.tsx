@@ -45,7 +45,7 @@ export default function CommunityQueue({ signedIn, items, loading, onSignIn, onV
       <>
         {intro}
         <div className="empty">
-          <p>{L('אין כרגע מה לאשר באזור. מכירים מקום שחסר במפה?', 'Nothing to confirm in this area right now. Know a place that is missing from the map?')}</p>
+          <p>{L('אין כרגע מה לאשר. מכירים מקום שחסר במפה?', 'Nothing to confirm right now. Know a place that is missing from the map?')}</p>
           <button type="button" className="btn" onClick={onAdd}>{L('הוספת מקום', 'Add a place')}</button>
         </div>
       </>

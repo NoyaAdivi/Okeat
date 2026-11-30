@@ -50,7 +50,7 @@ export default function AccountButton({ sb, user, ready, onSignIn, onSignedOut }
     if (!real || !user) { setNotes([]); setSite(null); return; }
     fetchNotifications(sb).then((list) => setNotes(list.filter((n) => new Date(n.happened_at).getTime() > clearedAt())));
     // For moderators: what people added since they last looked, by kind.
-    adminNews(sb, adminSeen()).then(setSite);
+    adminNews(sb, adminSeen(user)).then(setSite);
     fetchProfile(sb, user.id).then((p) => p && setMe({ name: p.display_name === 'משתמש/ת Okeat' ? null : p.display_name, avatar: p.avatar_url })).catch(() => undefined);
   }, [sb, user, real]);
 
@@ -67,13 +67,13 @@ export default function AccountButton({ sb, user, ready, onSignIn, onSignedOut }
   const clearAll = () => {
     clearNotifications(sb);
     try { localStorage.setItem(CLEARED_KEY, new Date().toISOString()); } catch { /* private window */ }
-    markAdminSeen();
+    markAdminSeen(sb);
     setNotes([]);
     setSite(null);
   };
   const markAll = () => {
     markNotificationsSeen(sb);
-    markAdminSeen();
+    markAdminSeen(sb);
     setNotes((list) => list.map((n) => ({ ...n, is_new: false })));
     setSite(null);
   };

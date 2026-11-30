@@ -247,12 +247,13 @@ export async function extractCertificate(imagePath: string): Promise<ExtractedCe
 
 export async function fetchQueue(
   sb: SupabaseClient,
-  opts: { lat: number; lng: number; radiusM?: number },
+  opts: { lat: number; lng: number; radiusM?: number | null },
 ): Promise<PendingClaim[]> {
   const { data, error } = await sb.rpc('pending_claims_near', {
     p_lat: opts.lat,
     p_lng: opts.lng,
-    p_radius_m: opts.radiusM ?? 3000,
+    // null = everywhere, closest first
+    p_radius_m: opts.radiusM ?? null,
   });
   if (error) throw error;
   return (data ?? []) as PendingClaim[];

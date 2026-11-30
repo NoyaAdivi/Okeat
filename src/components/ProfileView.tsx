@@ -168,7 +168,7 @@ export default function ProfileView({ id }: { id: string }) {
             {mine && user && (
               <ScrollRow className="profile-tabs" role="tablist" aria-label={L('החלקים בפרופיל', 'Profile sections')}>
                 {([['feed', '✨', L('הפעילות שלי', 'My activity')], ...(profile.role !== 'user' ? [['site', '🛡️', L('מה חדש באתר', 'New on the site')] as const] : []), ['notes', '🔔', L('התראות', 'Notifications')], ['lists', '📋', L('רשימות', 'Lists')], ['saved', '❤️', L('שמורים', 'Saved')], ['added', '📍', L('הוספתי', 'Added')]] as const).map(([value, emoji, label]) => (
-                  <button key={value} type="button" role="tab" aria-selected={section === value} onClick={() => { setSection(value); if (value === 'site') markAdminSeen(); }}><span aria-hidden="true">{emoji}</span> {label}</button>
+                  <button key={value} type="button" role="tab" aria-selected={section === value} onClick={() => { setSection(value); if (value === 'site') markAdminSeen(sb); }}><span aria-hidden="true">{emoji}</span> {label}</button>
                 ))}
               </ScrollRow>
             )}
