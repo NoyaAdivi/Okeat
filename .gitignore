@@ -16,3 +16,6 @@ Banner-en.png
 supabase/RUN-ME*.sql
 # press screenshots, kept only on the computer
 mako-images/
+
+# TypeScript build cache, created automatically
+*.tsbuildinfo
