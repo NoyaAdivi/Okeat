@@ -18,7 +18,7 @@ const meters = (a: LatLng, b: LatLng) => {
  * Photon is a free service and sometimes slow or down. Waiting on it froze the search,
  * so after a few seconds we give up on it and ask Mapbox instead.
  */
-async function fetchSoon(url: string, signal: AbortSignal, ms = 4000): Promise<Response> {
+async function fetchSoon(url: string, signal: AbortSignal, ms = 2500): Promise<Response> {
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();
   if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
@@ -135,7 +135,7 @@ export async function searchPlaces(q: string, near: LatLng, lang: 'he' | 'en', s
 export async function findCity(q: string, lang: 'he' | 'en', signal: AbortSignal): Promise<{ name: string; point: LatLng } | null> {
   try {
     const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
-    const res = await fetchSoon(url, signal);
+    const res = await fetchSoon(url, signal, 1500);
     if (res.ok) {
       const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
       const f = json.features?.find((x) => ['city', 'town', 'village'].includes(x.properties.osm_value ?? ''));

@@ -209,10 +209,15 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     }
   }, [authError, showToast]);
 
+  // Once the person searched a city or an address, a slow GPS answer must not pull the map away from it.
+  const movedByUser = useRef(false);
+  const [moved, setMoved] = useState(false);
+
   // 1. Find the person.
   useEffect(() => {
     const fallback = () => {
       setLocated('fallback');
+      if (movedByUser.current) return;
       setSearchCenter(RAMAT_GAN);
       setMapCenter(RAMAT_GAN);
     };
@@ -236,6 +241,8 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
         const inIsrael = loc.lat > 29.4 && loc.lat < 33.4 && loc.lng > 34.2 && loc.lng < 35.95;
         if (!inIsrael) return fallback();
         setMe(loc);
+        setLocated('ok');
+        if (movedByUser.current) return;
         setSearchCenter(loc);
         setMapCenter(loc);
         setLocated('ok');
@@ -747,6 +754,10 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   type Spot = { q: string; name: string; point: LatLng; zoom: number; city: boolean };
   const [cityHit, setCityHit] = useState<Spot | null>(null);
   const goTo = (spot: Spot) => {
+    movedByUser.current = true;
+    setMoved(true);
+    // the list loads right away there, without waiting for the location answer
+    setLocated((l) => (l === 'pending' ? 'fallback' : l));
     setFocus({ key: Date.now(), points: [spot.point], zoom: spot.zoom });
     setMapCenter(spot.point);
     setSearchCenter(spot.point);
@@ -1095,7 +1106,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
           <button type="button" className="search-here" onClick={() => setSearchCenter(mapCenter)}>
             {L('חיפוש באזור הזה', 'Search this area')}
           </button>
-        ) : located === 'fallback' && !selected ? (
+        ) : located === 'fallback' && !selected && !moved ? (
           <div className="notice">{L('מוצגת רמת גן. אפשר להזיז את המפה.', 'Showing Ramat Gan. Move the map to look elsewhere.')}</div>
         ) : null}
 
