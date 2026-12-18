@@ -36,9 +36,9 @@ import AddInfoDialog from './AddInfoDialog';
 import PlaceCommunity from './PlaceCommunity';
 import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
-import { findCity } from '@/lib/geocode';
+import { findCity, searchPlaces } from '@/lib/geocode';
 import { logCity, logSearch } from '@/lib/places';
-import { isCityName, parseSearch } from '@/lib/checks';
+import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
 import DisplayToggles from './DisplayToggles';
 import { useL } from './LangProvider';
 import type { FocusRequest, RouteLine } from './MapView';
@@ -743,27 +743,56 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   // Desktop: the side panel can fold away. Opening a place brings it back.
   const [panelClosed, setPanelClosed] = useState(false);
   useEffect(() => { if (selectedId) setPanelClosed(false); }, [selectedId]);
-  // Typing a city moves the map there. A close match only offers to.
-  const [cityHit, setCityHit] = useState<{ name: string; point: LatLng } | null>(null);
+  // Typing a city moves the map there. A close match, or an address, only offers to (Enter goes there).
+  type Spot = { q: string; name: string; point: LatLng; zoom: number; city: boolean };
+  const [cityHit, setCityHit] = useState<Spot | null>(null);
+  const goTo = (spot: Spot) => {
+    setFocus({ key: Date.now(), points: [spot.point], zoom: spot.zoom });
+    setMapCenter(spot.point);
+    setSearchCenter(spot.point);
+    if (spot.city) logCity(sb, spot.name, spot.point.lat, spot.point.lng);
+    setCityHit(null);
+    setQuery('');
+    setSheet('peek');
+    showToast(L(`עברנו ל${spot.name}`, `Moved to ${spot.name}`));
+  };
+  /** An address or a city in the text, or null. Never a restaurant name: those stay a search. */
+  const findSpot = async (text: string, signal: AbortSignal): Promise<{ spot: Spot; exact: boolean } | null> => {
+    const parsed = parseSearch(text);
+    if (parsed.needs.length || parsed.openNow) return null;
+    if (looksLikeAddress(text)) {
+      const [hit] = await searchPlaces(text, me ?? searchCenter, lang, signal);
+      if (!hit) return null;
+      // Enter goes there only when the result has the house number typed (so "שניצל 20 טעמים" stays a search)
+      const num = text.match(/\d{1,4}/)?.[0];
+      const exact = !!num && new RegExp(`(^|\\D)${num}(\\D|$)`).test(hit.name);
+      return { spot: { q: text, name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '), point: hit.point, zoom: 16.5, city: false }, exact };
+    }
+    if (parsed.rest !== text && !parsed.city) return null; // a sentence, not the name of a city
+    const hit = await findCity(text, lang, signal);
+    return hit ? { spot: { q: text, ...hit, zoom: 13, city: true }, exact: isCityName(text, hit.name) } : null;
+  };
   useEffect(() => {
     const text = debouncedQuery.trim();
     setCityHit(null);
     if (text.length < 2) return;
-    if (heard.rest !== text && !heard.city) return; // a sentence, not the name of a city
     const ctrl = new AbortController();
-    findCity(text, lang, ctrl.signal).then((hit) => {
-      if (!hit) return;
-      if (!isCityName(text, hit.name) || selectedId) { setCityHit(hit); return; }
-      setFocus({ key: Date.now(), points: [hit.point], zoom: 13 });
-      setMapCenter(hit.point);
-      setSearchCenter(hit.point);
-      logCity(sb, hit.name, hit.point.lat, hit.point.lng);
-      setQuery('');
-      setSheet('peek');
-      showToast(L(`עברנו ל${hit.name}`, `Moved to ${hit.name}`));
+    findSpot(text, ctrl.signal).then((found) => {
+      if (!found || ctrl.signal.aborted) return;
+      if (found.exact && found.spot.city && !selectedId) goTo(found.spot);
+      else setCityHit(found.spot);
     }).catch(() => undefined);
     return () => ctrl.abort();
   }, [debouncedQuery, lang]);
+  /** Enter with no smart words: go to the address or city typed, if it is one. */
+  const goTyped = async () => {
+    const text = query.trim();
+    if (cityHit && cityHit.q === text) { goTo(cityHit); return; }
+    if (text.length < 2) return;
+    const found = await findSpot(text, new AbortController().signal).catch(() => null);
+    if (found?.exact) goTo(found.spot);
+    else if (found) setCityHit(found.spot);
+  };
   // Words the map understands, like a need, "open now" or a city. Used on Enter or by the button, never while typing.
   const smart = useMemo(() => {
     const parsed = parseSearch(query);
@@ -1178,7 +1207,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
               onFocus={() => sheet === 'peek' && setSheet('half')}
               onBlur={() => setTimeout(() => window.scrollTo(0, 0), 60)}
               enterKeyHint="search"
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); applySmart(); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); if (smart) applySmart(); else goTyped(); } }}
             />
             {query && (
               <button type="button" className="search-clear" aria-label={L('ניקוי החיפוש', 'Clear the search')} onClick={() => { setQuery(''); if (selectedId) deselect(); }}>
@@ -1209,14 +1238,10 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
             </button>
           )}
           {cityHit && !smart?.city && !selected && (
-            <button type="button" className="city-jump" onClick={() => {
-              setFocus({ key: Date.now(), points: [cityHit.point], zoom: 13 });
-              setMapCenter(cityHit.point);
-              setSearchCenter(cityHit.point);
-              setQuery('');
-              setSheet('peek');
-            }}>
-              <span aria-hidden="true">📍</span> {L(`הצגת האזור של ${cityHit.name} במפה`, `Show ${cityHit.name} on the map`)}
+            <button type="button" className="city-jump" onClick={() => goTo(cityHit)}>
+              <span aria-hidden="true">📍</span> {cityHit.city
+                ? L(`הצגת האזור של ${cityHit.name} במפה`, `Show ${cityHit.name} on the map`)
+                : L(`מעבר ל${cityHit.name} במפה`, `Go to ${cityHit.name} on the map`)}
             </button>
           )}
           {tab === 'queue' ? (

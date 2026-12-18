@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { earnedBadges, expiresSoon, isCityName, isStale, parseSearch, textToRanges } from '../src/lib/checks.ts';
+import { earnedBadges, expiresSoon, isCityName, isStale, looksLikeAddress, parseSearch, textToRanges } from '../src/lib/checks.ts';
 
 const now = new Date('2026-11-02T12:00:00');
 
@@ -62,4 +62,12 @@ test('opening hours can be typed as text', () => {
   assert.deepEqual(textToRanges('סגור'), []);
   assert.equal(textToRanges(''), undefined);
   assert.equal(textToRanges('בוקר'), null);
+});
+
+test('looksLikeAddress: an address, not a name or a city', () => {
+  assert.equal(looksLikeAddress('דיזנגוף 50 תל אביב'), true);
+  assert.equal(looksLikeAddress('רחוב הרצל, חולון'), true);
+  assert.equal(looksLikeAddress('חיפה'), false);
+  assert.equal(looksLikeAddress('פיצה כשרה'), false);
+  assert.equal(looksLikeAddress('050-1234567'), false);
 });

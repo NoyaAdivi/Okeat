@@ -26,6 +26,17 @@ export function isCityName(typed: string, city: string): boolean {
   return q.length > 1 && (q === clean(city) || q === clean(city.split(/[-–]/)[0]));
 }
 
+const STREET_WORDS = /^(רחוב|רח'|רח׳|שדרות|שד'|שד׳|דרך|סמטת|סמ'|כיכר|ככר|street|st\.?|road|rd\.?|avenue|ave\.?|blvd\.?)\s/i;
+
+/** "דיזנגוף 50 תל אביב", "רחוב הרצל, חולון": an address, not the name of a place to eat. */
+export function looksLikeAddress(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 3 || t.length > 70) return false;
+  if (STREET_WORDS.test(t)) return true;
+  // a street name with a house number (1-4 digits) next to it
+  return /[א-תa-z]{2,}\s*\d{1,4}(?!\d)/i.test(t) && !/\d{5,}/.test(t);
+}
+
 export interface SmartSearch { needs: string[]; openNow: boolean; city: string | null; rest: string }
 
 const NEED_WORDS: [RegExp, string][] = [

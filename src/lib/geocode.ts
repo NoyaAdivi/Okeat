@@ -14,6 +14,23 @@ const meters = (a: LatLng, b: LatLng) => {
   return Math.hypot((a.lng - b.lng) * 111320 * k, (a.lat - b.lat) * 110540);
 };
 
+/**
+ * Photon is a free service and sometimes slow or down. Waiting on it froze the search,
+ * so after a few seconds we give up on it and ask Mapbox instead.
+ */
+async function fetchSoon(url: string, signal: AbortSignal, ms = 4000): Promise<Response> {
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
+  const t = setTimeout(stop, ms);
+  try {
+    return await fetch(url, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 interface PhotonProps {
   name?: string; street?: string; housenumber?: string; city?: string; district?: string; locality?: string;
   county?: string; state?: string; type?: string; osm_key?: string; osm_value?: string;
@@ -25,7 +42,7 @@ interface PhotonProps {
  */
 async function photon(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=12&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchSoon(url, signal);
   if (!res.ok) throw new Error('photon ' + res.status);
   const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
   const wantsNumber = /\d/.test(q);
@@ -114,13 +131,23 @@ export async function searchPlaces(q: string, near: LatLng, lang: 'he' | 'en', s
   return unique;
 }
 
-/** A city, town or village by name, to move the map there. */
+/** A city, town or village by name, to move the map there. Photon first, Mapbox when Photon is down or finds nothing. */
 export async function findCity(q: string, lang: 'he' | 'en', signal: AbortSignal): Promise<{ name: string; point: LatLng } | null> {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
+    const res = await fetchSoon(url, signal);
+    if (res.ok) {
+      const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
+      const f = json.features?.find((x) => ['city', 'town', 'village'].includes(x.properties.osm_value ?? ''));
+      if (f?.properties.name) return { name: f.properties.name, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } };
+    }
+  } catch (e) { if (signal.aborted) throw e; }
+  if (!MAPBOX_TOKEN) return null;
+  const url = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}&country=il&language=${lang}&limit=1&types=place,locality&access_token=${MAPBOX_TOKEN}`;
   const res = await fetch(url, { signal });
   if (!res.ok) return null;
-  const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
-  const f = json.features?.find((x) => ['city', 'town', 'village'].includes(x.properties.osm_value ?? ''));
+  const json = await res.json() as { features?: { properties: { name?: string }; geometry: { coordinates: [number, number] } }[] };
+  const f = json.features?.[0];
   return f?.properties.name ? { name: f.properties.name, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } } : null;
 }
 
