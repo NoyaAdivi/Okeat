@@ -2319,3 +2319,22 @@ pre{max-width:100%;overflow-x:auto}
 .page { display: flex; flex-direction: column; }
 .page > * { flex-shrink: 0; width: 100%; }
 .page > main { flex: 1 0 auto; }
+
+/* ---------- Okeat in the news (footer line + about page) ---------- */
+.foot-press { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; margin: 0; font-size: 0.875rem; color: var(--muted); }
+.foot-press-item { display: inline-flex; gap: 10px; align-items: center; }
+.foot-press a { font-weight: 600; }
+.press-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.press-item { display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px; box-shadow: var(--shadow-sm); text-decoration: none; color: var(--ink); transition: transform .15s, box-shadow .15s; }
+.press-item:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.press-item:focus-visible { outline: 3px solid var(--route); outline-offset: 3px; }
+.press-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.press-outlet { font-weight: 700; border-radius: 999px; padding: 2px 12px; color: #fff; font-size: 0.875rem; }
+.press-outlet.kan { background: linear-gradient(135deg, #E2263B, #FF6B6B); }
+.press-outlet.mako { background: linear-gradient(135deg, #2B2140, #6F60F0); }
+.press-outlet.ih { background: linear-gradient(135deg, #1F4FA3, #4F86E8); }
+.press-kind { font-size: 0.8125rem; color: var(--muted); font-weight: 600; }
+.press-title { font-family: var(--font-display); font-weight: 700; font-size: 1.0625rem; line-height: 1.35; }
+.press-cta { margin-top: auto; font-weight: 600; color: var(--peach-deep); }
+@media (max-width: 760px) { .press-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .press-item { transition: none; } .press-item:hover { transform: none; } }

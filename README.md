@@ -7,8 +7,13 @@
 <p align="center">
   <a href="https://okeat.vercel.app"><img src="https://img.shields.io/badge/Open_live_site-FFD5C9?style=for-the-badge&logo=googlechrome&logoColor=A8483A" alt="Open live site"></a>
   <a href="https://okeat.vercel.app/map"><img src="https://img.shields.io/badge/Explore_the_map-D9F3E7?style=for-the-badge&logo=mapbox&logoColor=1F7350" alt="Explore the map"></a>
-  <a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm"><img src="https://img.shields.io/badge/Featured_on_Mako-FFF1C9?style=for-the-badge&logo=googlenews&logoColor=B98A1E" alt="Featured on Mako"></a>
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/Architecture-DAD5FF?style=for-the-badge&logo=databricks&logoColor=5548C8" alt="Architecture"></a>
+</p>
+
+<p align="center">
+  <a href="https://noyaadivi.github.io/noya-website/#press"><img src="https://img.shields.io/badge/%F0%9F%93%BA_Live_on_Kan_11-FFD9DE?style=for-the-badge" alt="Live TV interview on Kan 11"></a>
+  <a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm"><img src="https://img.shields.io/badge/Featured_on_mako-FFF1C9?style=for-the-badge&logo=googlenews&logoColor=B98A1E" alt="Featured on mako"></a>
+  <a href="https://www.israelhayom.co.il/food/food-news/article/22078734"><img src="https://img.shields.io/badge/Israel_Hayom-D9E8FF?style=for-the-badge&logo=googlenews&logoColor=2F5FB3" alt="Featured in Israel Hayom"></a>
 </p>
 
 <p align="center">
@@ -23,7 +28,9 @@
 <p align="center">
   Okeat is a bilingual map of <b>20,000+</b> eateries across Israel, showing which are kosher, vegan, vegetarian or gluten-free.<br>
   Locals add places, other locals confirm them, and the database itself enforces every rule.<br><br>
-  📰 <b>As seen on <a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm">Mako</a></b>: featured in an article about Okeat and building real products as a developer in the AI era.<br><br>
+  📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">Live TV interview on Kan 11</a></b>: on Sharon and Ori's show, about how Okeat started and how it was built.<br>
+  📰 <b><a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm">Featured on mako</a></b>: an article about Okeat and building real products as a developer in the AI era.<br>
+  📰 <b><a href="https://www.israelhayom.co.il/food/food-news/article/22078734">Featured in Israel Hayom</a></b>: "the Waze of restaurants", 20,000+ eateries on one map.<br><br>
   👋 Built by <b>Noya Adivi</b>, a Computer Science student at HIT.<br>
   <a href="https://www.linkedin.com/in/noya-adivi/"><b>Connect on LinkedIn</b></a> · <a href="https://noyaadivi.github.io/noya-website"><b>Portfolio</b></a> · <a href="https://github.com/NoyaAdivi"><b>More projects</b></a>
 </p>
@@ -233,6 +240,8 @@ Place data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a
   <a href="https://www.linkedin.com/in/noya-adivi/"><img src="https://img.shields.io/badge/LinkedIn-DAD5FF?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzU1NDhDOCIgZD0iTTIwLjQ1IDIwLjQ1aC0zLjU2di01LjU3YzAtMS4zMy0uMDMtMy4wNC0xLjg1LTMuMDQtMS44NiAwLTIuMTQgMS40NS0yLjE0IDIuOTR2NS42N0g5LjM1VjloMy40MXYxLjU2aC4wNWMuNDgtLjkgMS42NC0xLjg1IDMuMzctMS44NSAzLjYgMCA0LjI3IDIuMzcgNC4yNyA1LjQ2djYuMjh6TTUuMzQgNy40M2EyLjA2IDIuMDYgMCAxIDEgMC00LjEzIDIuMDYgMi4wNiAwIDAgMSAwIDQuMTN6TTcuMTIgMjAuNDVIMy41NlY5aDMuNTZ2MTEuNDV6TTIyLjIyIDBIMS43N0MuNzkgMCAwIC43NyAwIDEuNzN2MjAuNTRDMCAyMy4yMy43OSAyNCAxLjc3IDI0aDIwLjQ1Yy45OCAwIDEuNzgtLjc3IDEuNzgtMS43M1YxLjczQzI0IC43NyAyMy4yIDAgMjIuMjIgMHoiLz48L3N2Zz4=" alt="LinkedIn"></a>
   <a href="https://noyaadivi.github.io/noya-website"><img src="https://img.shields.io/badge/Portfolio-D9F3E7?style=for-the-badge&logo=safari&logoColor=1F7350" alt="Portfolio"></a>
   <a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm"><img src="https://img.shields.io/badge/Featured_on_Mako-FFF1C9?style=for-the-badge&logo=googlenews&logoColor=B98A1E" alt="Featured on Mako"></a>
+  <a href="https://www.kan.org.il/content/kan/kan-actual/p-11288/1131387/"><img src="https://img.shields.io/badge/%F0%9F%93%BA_Live_on_Kan_11-FFD9DE?style=for-the-badge" alt="Live TV interview on Kan 11"></a>
+  <a href="https://www.israelhayom.co.il/food/food-news/article/22078734"><img src="https://img.shields.io/badge/Israel_Hayom-D9E8FF?style=for-the-badge&logo=googlenews&logoColor=2F5FB3" alt="Featured in Israel Hayom"></a>
   <a href="https://github.com/NoyaAdivi"><img src="https://img.shields.io/badge/More_projects-FBD5E0?style=for-the-badge&logo=github&logoColor=A03A5C" alt="More projects"></a>
 </p>
 

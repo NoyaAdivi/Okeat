@@ -3,6 +3,7 @@ import { SiteFooter, SiteHeader, LINKEDIN_URL } from '@/components/SiteChrome';
 import { getLang, serverL } from '@/lib/lang-server';
 import TapSeal from '@/components/TapSeal';
 import FaqList from '@/components/FaqList';
+import { PRESS } from '@/lib/site';
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getLang()) === 'en' ? 'How it works | Okeat' : 'איך זה עובד | Okeat' };
@@ -200,6 +201,22 @@ export default async function About() {
             { id: 'trust', emoji: '✅', label: L('אמינות ועסקים', 'Trust and businesses') },
             { id: 'account', emoji: '👤', label: L('חשבון ופרופיל', 'Account and profile') },
           ]} />
+        </section>
+
+        <section className="section" aria-labelledby="press-h">
+          <h2 id="press-h" className="section-title">{L('Okeat בתקשורת', 'Okeat in the news')}</h2>
+          <div className="press-grid">
+            {PRESS.map((p) => (
+              <a key={p.id} className="press-item" href={p.href} target="_blank" rel="noopener noreferrer">
+                <span className="press-top">
+                  <span className={`press-outlet ${p.id}`}>{L(p.outlet[0], p.outlet[1])}</span>
+                  <span className="press-kind">{L(p.kind[0], p.kind[1])}</span>
+                </span>
+                <span className="press-title">{L(p.title[0], p.title[1])}</span>
+                <span className="press-cta">{L(p.cta[0], p.cta[1])} <span aria-hidden="true">↗</span></span>
+              </a>
+            ))}
+          </div>
         </section>
 
         <section className="section" aria-labelledby="who-h">
