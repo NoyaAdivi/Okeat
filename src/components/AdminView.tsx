@@ -34,15 +34,17 @@ import LogPanel from './LogPanel';
 import PlacesPanel from './PlacesPanel';
 import AdminPlaceTools from './AdminPlaceTools';
 import { OwnerHistory, PhotoHistory } from './AdminHistory';
+import ChangesPanel from './ChangesPanel';
+import CertificatesPanel from './CertificatesPanel';
 
-type TabId = 'inbox' | 'home' | 'insights' | 'community' | 'trust' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
+type TabId = 'inbox' | 'home' | 'changes' | 'certs' | 'insights' | 'community' | 'trust' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
 type GroupId = 'inbox' | 'data' | 'content' | 'people';
 
 /** Four areas at the top, each with its own few tabs, instead of one long list. */
 const ADMIN_GROUPS: { id: GroupId; emoji: string; he: string; en: string; tabs: TabId[] }[] = [
   { id: 'inbox', emoji: '📥', he: 'מחכה לי', en: 'To do', tabs: ['inbox'] },
-  { id: 'data', emoji: '📊', he: 'נתונים', en: 'Data', tabs: ['home', 'insights', 'log'] },
-  { id: 'content', emoji: '🍽️', he: 'תוכן', en: 'Content', tabs: ['reports', 'community', 'trust', 'photos', 'owners', 'check', 'dupes', 'places', 'hidden'] },
+  { id: 'data', emoji: '📊', he: 'נתונים', en: 'Data', tabs: ['home', 'changes', 'insights', 'log'] },
+  { id: 'content', emoji: '🍽️', he: 'תוכן', en: 'Content', tabs: ['reports', 'community', 'trust', 'certs', 'photos', 'owners', 'check', 'dupes', 'places', 'hidden'] },
   { id: 'people', emoji: '👥', he: 'אנשים', en: 'People', tabs: ['users', 'messages', 'limits', 'errors'] },
 ];
 const MODERATOR_GROUPS: typeof ADMIN_GROUPS = [
@@ -108,6 +110,8 @@ export default function AdminView() {
   const TAB: Record<TabId, { cls: string; emoji: string; label: string; count: number }> = {
     inbox: { cls: 'h', emoji: '📥', label: L('מחכה לי', 'To do'), count: 0 },
     home: { cls: 'h', emoji: '📊', label: L('סקירה', 'Overview'), count: 0 },
+    changes: { cls: 'g', emoji: '🗂️', label: L('כל השינויים', 'All changes'), count: 0 },
+    certs: { cls: 'k', emoji: '📜', label: L('תעודות כשרות', 'Kosher certificates'), count: 0 },
     insights: { cls: 'v', emoji: '💡', label: L('תובנות', 'Insights'), count: 0 },
     log: { cls: 'h', emoji: '📜', label: L('יומן', 'Log'), count: 0 },
     reports: { cls: 'k', emoji: '🚩', label: L('דיווחים', 'Reports'), count: reports },
@@ -156,7 +160,7 @@ export default function AdminView() {
     { n: waitingCommunity, emoji: '⏳', text: L('מחכה לאישור הקהילה', 'Waiting for the community'), hint: admin ? L('מידע חדש שעוד לא קיבל שלושה אישורים. אפשר לאשר באישור מנהל', 'New info without three confirmations yet. You can approve as admin') : L('מידע חדש שעוד לא קיבל שלושה אישורים', 'New info without three confirmations yet'), to: 'community' as TabId, admin: false },
     { n: suspects, emoji: '🕵️', text: L('מקומות לבדיקה', 'Places to check'), hint: L('נראים חשודים: לא אוכל, כתובת מוזרה', 'Look odd: not food, strange address'), to: 'check' as TabId, admin: true },
     { n: dupes, emoji: '🔁', text: L('כפילויות', 'Duplicates'), hint: L('אותו מקום פעמיים', 'The same place twice'), to: 'dupes' as TabId, admin: true },
-    { n: over?.attention.expiring ?? 0, emoji: '📜', text: L('תעודות כשרות שמסתיימות החודש', 'Kosher certificates ending this month'), hint: L('בסקירה, תחת "מה מחכה לך"', 'In the overview, under "Waiting for you"'), to: 'home' as TabId, admin: true },
+    { n: over?.attention.expiring ?? 0, emoji: '📜', text: L('תעודות כשרות שמסתיימות החודש', 'Kosher certificates ending this month'), hint: L('ברשימת תעודות הכשרות', 'In the kosher certificates list'), to: 'certs' as TabId, admin: true },
     { n: siteErrors.length, emoji: '🛠️', text: L('שגיאות באתר', 'Site errors'), hint: L('משהו נשבר למישהו', 'Something broke for someone'), to: 'errors' as TabId, admin: true },
   ].filter((x) => x.n > 0 && (admin || !x.admin));
   const inboxTotal = inbox.reduce((n, x) => n + x.n, 0);
@@ -250,6 +254,8 @@ export default function AdminView() {
             {tab === 'dupes' && admin && <DuplicatesPanel sb={sb} />}
             {tab === 'limits' && admin && <LimitsPanel sb={sb} />}
             {tab === 'log' && admin && <LogPanel sb={sb} />}
+            {tab === 'changes' && admin && <ChangesPanel sb={sb} />}
+            {tab === 'certs' && admin && <CertificatesPanel sb={sb} />}
             {tab === 'photos' && (<>
             <h2>{L('תמונות לאישור', 'Photos to approve')} ({photos.length})</h2>
             {photos.length === 0 && <p className="muted">{L('אין כרגע.', 'Nothing right now.')}</p>}

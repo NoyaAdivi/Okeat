@@ -2544,3 +2544,13 @@ span.history-thumb { display: grid; place-items: center; font-size: 1.375rem; }
 .trust-card-more { margin-top: 4px; color: var(--muted); font-size: 0.7188rem; font-weight: 600; }
 .trust-view-top { scroll-margin-top: 140px; }
 .trust-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--peach-soft); }
+
+/* Admin: all changes (before and after) and kosher certificates */
+.change-list { margin: 0; padding: 0; list-style: none; }
+.change-diff { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.change-old { padding: 1px 8px; border-radius: 8px; background: var(--surface-2); color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.change-new { padding: 1px 8px; border-radius: 8px; background: var(--vegan-soft); color: var(--ink); font-weight: 600; }
+.cert-thumb-btn { flex: none; padding: 0; border: 0; border-radius: 14px; background: none; cursor: zoom-in; }
+.cert-thumb-btn:focus-visible { outline: 2px solid var(--peach-deep); outline-offset: 2px; }
+.cert-big { display: block; width: 100%; max-width: 520px; margin-top: 8px; border-radius: 14px; border: 1px solid var(--line); }
+.history-body .acts { display: flex; gap: 6px; margin-top: 2px; }

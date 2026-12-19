@@ -1138,3 +1138,31 @@ export async function fetchOwnerHistory(sb: SupabaseClient): Promise<OwnerHistor
   if (error) { if (/admin_owner_history|function/i.test(error.message)) return null; throw error; }
   return (data ?? []) as OwnerHistoryRow[];
 }
+
+// ---------- admin: every change, and every kosher certificate (migration 0065) ----------
+export type ChangeGroup = 'place' | 'certificate' | 'claim' | 'photo' | 'owner' | 'suggestion';
+export interface ChangeItem {
+  id: string; at: string; kind: string; group: ChangeGroup; placeId: string | null; placeName: string | null;
+  field: string | null; oldValue: string | null; newValue: string | null; detail: string | null; by: string | null;
+}
+export interface ChangeList { total: number; counts: Partial<Record<ChangeGroup, number>>; items: ChangeItem[] }
+
+/** null: the database does not have migration 0065 yet. */
+export async function fetchAdminChanges(sb: SupabaseClient, opts: { group?: ChangeGroup | null; search?: string; offset?: number }): Promise<ChangeList | null> {
+  const { data, error } = await sb.rpc('admin_changes', { p_group: opts.group ?? null, p_search: opts.search || null, p_limit: 100, p_offset: opts.offset ?? 0 });
+  if (error) { if (/admin_changes|function/i.test(error.message)) return null; throw error; }
+  return data as ChangeList;
+}
+
+export interface AdminCertificate {
+  claimId: string; placeId: string; placeName: string; address: string | null; removed: boolean;
+  imagePath: string; body: string; nameOnCert: string | null; validUntil: string; photographedAt: string; confidence: number | null;
+  claimStatus: string; level: string; confirms: number; by: string | null; byId: string | null;
+}
+
+/** null: the database does not have migration 0065 yet. */
+export async function fetchAdminCertificates(sb: SupabaseClient): Promise<AdminCertificate[] | null> {
+  const { data, error } = await sb.rpc('admin_certificates');
+  if (error) { if (/admin_certificates|function/i.test(error.message)) return null; throw error; }
+  return (data ?? []) as AdminCertificate[];
+}
