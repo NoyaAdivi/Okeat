@@ -54,10 +54,22 @@ export default function ChangesPanel({ sb }: { sb: SupabaseClient }) {
     setMore(false);
   };
 
-  const when = (at: string) => {
-    const d = new Date(at);
-    const locale = lang === 'he' ? 'he-IL' : 'en-GB';
-    return `${d.toLocaleDateString(locale, { day: 'numeric', month: 'numeric', year: '2-digit' })}, ${d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
+  const locale = lang === 'he' ? 'he-IL' : 'en-GB';
+  const time = (at: string) => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  // the list split by day: today, yesterday, then the date
+  const days = (items: ChangeItem[]) => {
+    const key = (d: Date) => d.toDateString();
+    const today = new Date();
+    const yesterday = new Date(Date.now() - 86400000);
+    const out: [string, ChangeItem[]][] = [];
+    for (const c of items) {
+      const d = new Date(c.at);
+      const label = key(d) === key(today) ? L('היום', 'Today') : key(d) === key(yesterday) ? L('אתמול', 'Yesterday')
+        : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const last = out[out.length - 1];
+      if (last && last[0] === label) last[1].push(c); else out.push([label, [c]]);
+    }
+    return out;
   };
   const date = (d: string | null) => (d ? new Date(d).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB') : '');
   const level = (need: string | null, lvl: string | null) => {
@@ -143,32 +155,40 @@ export default function ChangesPanel({ sb }: { sb: SupabaseClient }) {
         <>
           <p className="muted small">{L(`${data.total.toLocaleString()} שינויים`, `${data.total.toLocaleString()} changes`)}</p>
           {data.items.length === 0 && <p className="muted">{L('לא נמצא כלום.', 'Nothing found.')}</p>}
-          <ul className="change-list">
-            {data.items.map((c) => {
-              const d = describe(c) as { emoji: string; text: string; extra: string | null; from?: string; to?: string; photo?: string | null; link?: string | null };
-              return (
-                <li key={c.id} className="admin-row history-row">
-                  <span className="history-thumb gone" aria-hidden="true">{d.emoji}</span>
-                  <div className="history-body">
-                    <p>
-                      {c.placeId ? <Link href={`/map?place=${c.placeId}`}><b>{c.placeName}</b></Link> : <b>{c.placeName || L('מקום שנמחק', 'A deleted place')}</b>}
-                    </p>
-                    <small>{d.text}</small>
-                    {d.from !== undefined && (
-                      <small className="change-diff"><span className="change-old">{d.from}</span> <span aria-hidden="true">←</span><span className="vh">{L('השתנה ל', 'changed to')}</span> <span className="change-new">{d.to}</span></small>
-                    )}
-                    {d.extra && <small className="muted">{d.extra}</small>}
-                    {d.link && <small className="muted"><a href={d.link} target="_blank" rel="noopener noreferrer nofollow" dir="ltr">{d.link}</a></small>}
-                    <small className="muted">{c.by ? L(`על ידי ${c.by}`, `By ${c.by}`) : L('אוטומטית', 'Automatically')} · {when(c.at)}</small>
-                  </div>
-                  {d.photo && (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img className="history-thumb" src={placePhotoUrl(sb, d.photo)} alt="" loading="lazy" />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {days(data.items).map(([day, items]) => (
+            <section key={day} className="change-day" aria-label={day}>
+              <h3 className="change-day-title">{day}</h3>
+              <ul className="change-list">
+                {items.map((c) => {
+                  const d = describe(c) as { emoji: string; text: string; extra: string | null; from?: string; to?: string; photo?: string | null; link?: string | null };
+                  return (
+                    <li key={c.id} className={`change-item g-${c.group}`}>
+                      <span className="change-icon" aria-hidden="true">{d.emoji}</span>
+                      <div className="change-body">
+                        <p className="change-line">
+                          {c.placeId ? <Link href={`/map?place=${c.placeId}`} className="change-place">{c.placeName}</Link> : <b className="change-place">{c.placeName || L('מקום שנמחק', 'A deleted place')}</b>}
+                          <span className="change-what">{d.text}</span>
+                        </p>
+                        {d.from !== undefined && (
+                          <p className="change-diff"><span className="change-old">{d.from}</span><span aria-hidden="true">←</span><span className="vh">{L('השתנה ל', 'changed to')}</span><span className="change-new">{d.to}</span></p>
+                        )}
+                        {d.extra && <p className="change-extra">{d.extra}</p>}
+                        {d.link && <p className="change-extra"><a href={d.link} target="_blank" rel="noopener noreferrer nofollow" dir="ltr">{d.link}</a></p>}
+                      </div>
+                      {d.photo && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img className="change-photo" src={placePhotoUrl(sb, d.photo)} alt="" loading="lazy" />
+                      )}
+                      <p className="change-meta">
+                        <time dateTime={c.at}>{time(c.at)}</time>
+                        <span>{c.by ?? L('אוטומטית', 'Automatic')}</span>
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           {data.items.length < data.total && (
             <button type="button" className="btn ghost trust-more" disabled={more} onClick={loadMore}>
               {more ? L('טוען…', 'Loading…') : L(`להציג עוד (${(data.total - data.items.length).toLocaleString()} נותרו)`, `Show more (${(data.total - data.items.length).toLocaleString()} left)`)}
