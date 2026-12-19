@@ -1,0 +1,233 @@
+// Every city, town, moshav and kibbutz in Israel (the official list of localities), found by name
+// even with typos, a missing letter, or words like "מושב" before the name.
+// The list loads only when someone first types, so it never slows the page down.
+
+import type { LatLng } from './geo';
+
+/** [Hebrew name, English name, lat, lng, coordinates checked (1/0), size (2 city, 1 town, 0 village)] */
+export type Row = [string, string, number | null, number | null, number, number];
+
+export interface TownMatch {
+  he: string;
+  en: string;
+  /** a spot on the map. Only `checked` spots are used without asking the map service first */
+  point: LatLng | null;
+  checked: boolean;
+  /** exact: the name as typed (spelling aside). prefix: the start of a name. typo: a close name */
+  kind: 'exact' | 'prefix' | 'typo';
+  score: number;
+  /** the form of the name that fit ("תל אביב" for "תל אביב - יפו") */
+  alias: string;
+}
+
+/** Words people add before a name that are not part of it: "מושב גיאה", "בקיבוץ יטבתה", "moshav Ge'a". */
+const SETTLEMENT_WORD = /^(?:ב|ל|מ)?(?:ה?מושב|ה?קיבוץ|ה?יישוב|ה?ישוב|העיר|moshav|kibbutz|kibutz|city of|town of|village of)\s+/i;
+
+export function stripSettlementWord(text: string): string {
+  let s = text.trim();
+  for (let i = 0; i < 2 && SETTLEMENT_WORD.test(s); i++) s = s.replace(SETTLEMENT_WORD, '').trim();
+  return s;
+}
+
+/** Removes the settlement words wherever they are, for an address: "הזית 4 מושב גיאה" → "הזית 4 גיאה". */
+export const withoutSettlementWords = (text: string) =>
+  text.replace(/(^|[\s,])(?:ב|ל)?(?:ה?מושב|ה?קיבוץ|ה?יישוב|ה?ישוב|moshav|kibbutz)(?=\s)/gi, '$1').replace(/\s+/g, ' ').trim();
+
+const FINALS: Record<string, string> = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+
+/** Same letters, no punctuation, no niqqud: "קרית-אונו" → "קרית אונו". */
+export function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[\u0591-\u05C7]/g, '')
+    .replace(/[ךםןףץ]/g, (c) => FINALS[c])
+    .replace(/["'`׳״’.]/g, '')
+    .replace(/[-–—_/,()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Spelling with or without ו and י ("קריית"/"קרית", "תקוה"/"תקווה"), and no spaces. */
+const plain = (s: string) => s.replace(/[וי]/g, '').replace(/(.)\1+/g, '$1').replace(/ /g, '');
+
+/** Letters that sound alike and are easy to swap: ט/ת, כ/ח/ק, ס/ש, א/ע/ה. For English: vowels and doubled letters. */
+const sound = (s: string) => /[a-z]/.test(s)
+  ? s.replace(/[^a-z]/g, '').replace(/q/g, 'k').replace(/ph/g, 'f').replace(/(ts|tz)/g, 'z').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1')
+  : plain(s).replace(/ט/g, 'ת').replace(/[חק]/g, 'כ').replace(/ש/g, 'ס').replace(/[עה]/g, 'א').replace(/(.)\1+/g, '$1');
+
+/** How many letters to add, remove, change or swap to get from one word to the other. */
+export function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      // two letters the wrong way round ("גאיה" for "גיאה") count as one mistake
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** One pair of neighbouring letters swapped, nothing else. */
+function isSwap(a: string, b: string): boolean {
+  const diff = [...a].map((c, i) => (c === b[i] ? -1 : i)).filter((i) => i >= 0);
+  return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+}
+
+interface Entry { row: Row; names: { raw: string; n: string; p: string; s: string; weight: number }[] }
+
+/** Names people use that differ from the official ones. */
+const EXTRA_NAMES: Record<string, string[]> = {
+  'תל אביב - יפו': ['תל אביב', 'יפו', 'tel aviv', 'jaffa', 'tel aviv yafo'],
+  'מודיעין-מכבים-רעות': ['מודיעין', 'מכבים', 'רעות', 'modiin'],
+  'ירושלים': ['jerusalem'],
+  'באר שבע': ['beer sheva', 'beersheba'],
+  'נצרת עילית': ['נוף הגליל'],
+  'נוף הגליל': ['נצרת עילית'],
+  'חיפה': ['haifa'],
+};
+
+/** Words people search for food that are also the name of a town ("מסעדה" is a village in the Golan). */
+const EVERYDAY_WORDS = new Set(['מסעדה', 'שקד', 'עוף', 'תמר', 'רימון', 'שוק']);
+
+let entries: Entry[] | null = null;
+let loading: Promise<Entry[]> | null = null;
+
+/** Use this list of towns instead of loading the official one (for the tests). */
+export function setTownList(rows: Row[]) { entries = buildEntries(rows); }
+
+function makeName(raw: string, weight: number) {
+  const n = normalize(raw);
+  return { raw, n, p: plain(n), s: sound(n), weight };
+}
+
+async function load(): Promise<Entry[]> {
+  if (entries) return entries;
+  loading ??= import('./localities').then((m) => {
+    entries = buildEntries(m.LOCALITIES as Row[]);
+    return entries;
+  });
+  return loading;
+}
+
+function buildEntries(rows: Row[]): Entry[] {
+  return rows.map((row) => {
+    const [he, en] = row;
+    const list = [makeName(he, 1), makeName(en, 1)];
+    // "טמרה (יזרעאל)" is also "טמרה"; "תל אביב - יפו" is also "תל אביב"
+    const bare = he.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    if (bare !== he) list.push(makeName(bare, 0.96));
+    if (he.includes(' - ')) he.split(' - ').forEach((part) => list.push(makeName(part, 0.98)));
+    for (const extra of EXTRA_NAMES[he] ?? []) list.push(makeName(extra, 0.99));
+    return { row, names: list.filter((x) => x.n.length > 1) };
+  });
+}
+
+/** Start loading the list early, e.g. when the search box gets focus. */
+export const preloadTowns = () => { load().catch(() => undefined); };
+
+function rate(q: { n: string; p: string; s: string }, name: Entry['names'][number]): { kind: TownMatch['kind']; score: number; alias: string } | null {
+  const r = rateOnly(q, name);
+  return r && { ...r, alias: name.raw };
+}
+
+function rateOnly(q: { n: string; p: string; s: string }, name: Entry['names'][number]): { kind: TownMatch['kind']; score: number } | null {
+  if (q.n === name.n) return { kind: 'exact', score: 1 * name.weight };
+  // the same name spelled with or without ו and י. Short words are left out: "פסטה" is not "פסוטה".
+  if (q.p === name.p && q.n.length >= 5) return q.n.length >= 6 ? { kind: 'exact', score: 0.99 * name.weight } : { kind: 'typo', score: 0.83 * name.weight };
+  // two letters the wrong way round in a short name: "גאיה" → "גיאה"
+  if (q.n.length === 4 && name.n.length === 4 && isSwap(q.n, name.n)) return { kind: 'typo', score: 0.84 * name.weight };
+  // the start of a name, while typing: "גיא" → "גיאה", "קרית ש" → "קרית שמונה"
+  if (q.n.length >= 3 && name.n.startsWith(q.n)) return { kind: 'prefix', score: (0.78 + 0.12 * (q.n.length / name.n.length)) * name.weight };
+  // a typo. Short names allow one mistake, long names two; letters that sound alike count as no mistake.
+  const len = q.p.length;
+  // (Hebrew words are short, and many food words are one letter away from a village name: "גלידה", "חולדה")
+  const allowed = len >= 8 ? 2 : len >= 5 ? 1 : 0;
+  if (!allowed) return q.s === name.s && len >= 4 ? { kind: 'typo', score: 0.76 * name.weight } : null;
+  if (Math.abs(name.p.length - len) > allowed + 1) return null;
+  // in names of a few words, the same number of words, and a short word must be the same word ("בית קפה" is not "בית חנניה")
+  const qw = q.n.split(' ');
+  const nw = name.n.split(' ');
+  if (qw.length > 1 || nw.length > 1) {
+    if (qw.length !== nw.length) return null;
+    for (let i = 0; i < qw.length; i++) {
+      if (qw[i].length <= 3 && plain(qw[i]) !== plain(nw[i]) && sound(qw[i]) !== sound(nw[i])) return null;
+    }
+  }
+  const e = Math.min(editDistance(q.p, name.p), editDistance(q.s, name.s) + (q.s === name.s ? 0.3 : 0));
+  if (e <= allowed) return { kind: 'typo', score: (0.92 - 0.12 * e) * name.weight };
+  return null;
+}
+
+/** Below this, a name is too far from what was typed to offer. */
+const SURE = 0.78;
+
+/** The towns whose name fits what was typed, best first. Empty when nothing is close. */
+export async function matchTowns(text: string, limit = 4): Promise<TownMatch[]> {
+  const cleaned = normalize(stripSettlementWord(text));
+  if (cleaned.length < 2 || /\d/.test(cleaned) || cleaned.split(' ').length > 4) return [];
+  const list = await load();
+  const q = { n: cleaned, p: plain(cleaned), s: sound(cleaned) };
+  const found: TownMatch[] = [];
+  for (const { row, names } of list) {
+    let best: { kind: TownMatch['kind']; score: number; alias: string } | null = null;
+    for (const name of names) {
+      const r = rate(q, name);
+      if (r && (!best || r.score > best.score)) best = r;
+    }
+    if (!best) continue;
+    const [he, en, lat, lng, checked, size] = row;
+    found.push({
+      he, en,
+      point: lat != null && lng != null ? { lat, lng } : null,
+      checked: !!checked && lat != null,
+      kind: best.kind,
+      alias: best.alias,
+      // bigger places first among equals
+      score: best.score + size * 0.004,
+    });
+  }
+  // a town whose name is also an everyday word is offered, never jumped to
+  if (EVERYDAY_WORDS.has(cleaned)) return found.filter((f) => f.kind === 'exact').map((f) => ({ ...f, kind: 'prefix' as const })).slice(0, 1);
+  found.sort((a, b) => b.score - a.score);
+  // when the exact name is there, the rest are noise; far-off guesses too, and at most two guesses
+  if (found[0]?.kind === 'exact') return found.filter((f) => f.kind === 'exact').slice(0, limit);
+  const close = found.filter((f) => f.score >= SURE);
+  const guesses = close.filter((f) => f.kind === 'typo').slice(0, 2);
+  return close.filter((f) => f.kind !== 'typo' || guesses.includes(f)).slice(0, limit);
+}
+
+/** The one town meant by the text, or null when it isn't clearly a town. */
+export async function bestTown(text: string): Promise<TownMatch | null> {
+  const [top] = await matchTowns(text, 2);
+  return top && (top.kind === 'exact' || top.kind === 'typo') ? top : null;
+}
+
+/**
+ * An address with the town misspelled: "דיזנגוף 50 תל אבב" → "דיזנגוף 50 תל אביב".
+ * Only the last words are tried (where the town is written), and only a clear typo is changed.
+ */
+export async function fixTownInAddress(text: string, lang: 'he' | 'en'): Promise<string> {
+  const base = withoutSettlementWords(text);
+  const comma = base.lastIndexOf(',');
+  const tries: [string, string][] = [];
+  if (comma > 0) tries.push([base.slice(0, comma + 1), base.slice(comma + 1).trim()]);
+  else {
+    const words = base.split(' ');
+    for (let k = Math.min(3, words.length - 1); k >= 1; k--) tries.push([words.slice(0, -k).join(' ') + ' ', words.slice(-k).join(' ')]);
+  }
+  for (const [head, tail] of tries) {
+    if (!tail || /\d/.test(tail) || !/\d/.test(head) && comma < 0) continue;
+    const top = await bestTown(tail);
+    if (!top) continue;
+    if (normalize(tail) === normalize(top.alias)) return base; // already right
+    const right = lang === 'en' ? top.en : /[a-z]/i.test(top.alias) ? top.he : top.alias;
+    return `${head}${right}`;
+  }
+  return base;
+}

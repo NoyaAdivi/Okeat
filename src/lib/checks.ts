@@ -18,7 +18,9 @@ export function expiresSoon(validUntil: string, now = new Date()): boolean {
   return left >= 0 && left <= EXPIRES_SOON_DAYS;
 }
 
-const clean = (text: string) => text.trim().toLowerCase().replace(/["'׳״]/g, '').replace(/[-–]/g, ' ').replace(/\s+/g, ' ');
+/** "מושב גיאה" and "קיבוץ יטבתה" are the towns "גיאה" and "יטבתה". */
+const SETTLEMENT = /^(?:ב|ל)?(?:ה?מושב|ה?קיבוץ|ה?יישוב|ה?ישוב|העיר|moshav|kibbutz)\s+/i;
+const clean = (text: string) => text.trim().toLowerCase().replace(SETTLEMENT, '').replace(/["'׳״]/g, '').replace(/[-–]/g, ' ').replace(/\s+/g, ' ');
 
 /** Did the person type the name of this city? "תל אביב" counts for "תל אביב-יפו". */
 export function isCityName(typed: string, city: string): boolean {

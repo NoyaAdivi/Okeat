@@ -36,7 +36,8 @@ import AddInfoDialog from './AddInfoDialog';
 import PlaceCommunity from './PlaceCommunity';
 import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
-import { findCity, searchPlaces } from '@/lib/geocode';
+import { findCity, searchPlaces, townSpot } from '@/lib/geocode';
+import { matchTowns, preloadTowns, type TownMatch } from '@/lib/townSearch';
 import { logCity, logSearch } from '@/lib/places';
 import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
 import DisplayToggles from './DisplayToggles';
@@ -751,58 +752,116 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   const [panelClosed, setPanelClosed] = useState(false);
   useEffect(() => { if (selectedId) setPanelClosed(false); }, [selectedId]);
   // Typing a city moves the map there. A close match, or an address, only offers to (Enter goes there).
-  type Spot = { q: string; name: string; point: LatLng; zoom: number; city: boolean };
-  const [cityHit, setCityHit] = useState<Spot | null>(null);
-  const goTo = (spot: Spot) => {
+  // Up to four suggestions show under the search: towns (even with typos or "מושב" before the name) and addresses.
+  type Spot = {
+    q: string; name: string; point: LatLng; zoom: number; city: boolean;
+    /** extra line under the name (the town of an address) */
+    detail?: string;
+    /** a close name, not what was typed: shown as "did you mean" */
+    guess?: boolean;
+    /** surely what was typed, so Enter goes there even when places to eat fit the text too */
+    sure?: boolean;
+    /** the spot still has to be asked for from the map service */
+    town?: TownMatch;
+  };
+  const [spots, setSpots] = useState<Spot[]>([]);
+  const cityHit = spots[0] ?? null;
+  const goTo = async (spot: Spot) => {
+    let target = spot;
+    if (spot.town && !(spot.town.checked && spot.town.point)) {
+      const found = await townSpot(spot.town, lang, new AbortController().signal).catch(() => null);
+      if (!found) { showToast(L(`לא הצלחנו למצוא את ${spot.name} במפה`, `We couldn't find ${spot.name} on the map`)); return; }
+      target = { ...spot, point: found.point };
+    }
     movedByUser.current = true;
     setMoved(true);
     // the list loads right away there, without waiting for the location answer
     setLocated((l) => (l === 'pending' ? 'fallback' : l));
-    setFocus({ key: Date.now(), points: [spot.point], zoom: spot.zoom });
-    setMapCenter(spot.point);
-    setSearchCenter(spot.point);
-    if (spot.city) logCity(sb, spot.name, spot.point.lat, spot.point.lng);
-    setCityHit(null);
+    setFocus({ key: Date.now(), points: [target.point], zoom: target.zoom });
+    setMapCenter(target.point);
+    setSearchCenter(target.point);
+    if (target.city) logCity(sb, target.name, target.point.lat, target.point.lng);
+    setSpots([]);
     setQuery('');
     setSheet('peek');
-    showToast(L(`עברנו ל${spot.name}`, `Moved to ${spot.name}`));
+    showToast(L(`עברנו ל${target.name}`, `Moved to ${target.name}`));
   };
-  /** An address or a city in the text, or null. Never a restaurant name: those stay a search. */
-  const findSpot = async (text: string, signal: AbortSignal): Promise<{ spot: Spot; exact: boolean } | null> => {
+  const townToSpot = (text: string, t: TownMatch): Spot => ({
+    q: text,
+    name: lang === 'en' ? t.en : t.he,
+    point: t.point ?? searchCenter,
+    zoom: 13,
+    city: true,
+    guess: t.kind === 'typo',
+    sure: t.kind === 'exact',
+    town: t,
+  });
+  /** Addresses and towns in the text, best first, and whether the first is surely what was meant. Never a restaurant name: those stay a search. */
+  const findSpots = async (text: string, signal: AbortSignal): Promise<{ spots: Spot[]; exact: boolean }> => {
+    const none = { spots: [], exact: false };
     const parsed = parseSearch(text);
-    if (parsed.needs.length || parsed.openNow) return null;
+    if (parsed.needs.length || parsed.openNow) return none;
     if (looksLikeAddress(text)) {
-      const [hit] = await searchPlaces(text, me ?? searchCenter, lang, signal);
-      if (!hit) return null;
+      const hits = await searchPlaces(text, me ?? searchCenter, lang, signal);
+      if (!hits.length) return none;
       // Enter goes there only when the result has the house number typed (so "שניצל 20 טעמים" stays a search)
       const num = text.match(/\d{1,4}/)?.[0];
-      const exact = !!num && new RegExp(`(^|\\D)${num}(\\D|$)`).test(hit.name);
-      return { spot: { q: text, name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '), point: hit.point, zoom: 16.5, city: false }, exact };
+      const exact = !!num && new RegExp(`(^|\\D)${num}(\\D|$)`).test(hits[0].name);
+      return {
+        exact,
+        spots: hits.slice(0, 4).map((hit) => ({
+          q: text,
+          name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '),
+          detail: hit.detail.split(' · ')[1],
+          point: hit.point,
+          zoom: 16.5,
+          city: false,
+          sure: true,
+        })),
+      };
     }
-    if (parsed.rest !== text && !parsed.city) return null; // a sentence, not the name of a city
+    if (parsed.rest !== text && !parsed.city) return none; // a sentence, not the name of a city
+    const towns = await matchTowns(text, 4).catch(() => [] as TownMatch[]);
+    if (towns.length) {
+      const top = towns[0];
+      // a checked spot can be used now; any other is asked for only if the town is surely the one meant
+      const list = towns.map((t) => townToSpot(text, t));
+      if (top.kind === 'exact' && !(top.checked && top.point)) {
+        const found = await townSpot(top, lang, signal).catch(() => null);
+        if (found) list[0] = { ...list[0], point: found.point, town: { ...top, point: found.point, checked: true } };
+        else return { spots: list.slice(1), exact: false };
+      }
+      return { spots: list, exact: top.kind === 'exact' };
+    }
+    // not in the list of towns: a neighborhood or an area the map service knows
     const hit = await findCity(text, lang, signal);
-    return hit ? { spot: { q: text, ...hit, zoom: 13, city: true }, exact: isCityName(text, hit.name) } : null;
+    return hit ? { spots: [{ q: text, ...hit, zoom: 13, city: true, sure: true }], exact: isCityName(text, hit.name) } : none;
   };
   useEffect(() => {
     const text = debouncedQuery.trim();
-    setCityHit(null);
+    setSpots([]);
     if (text.length < 2) return;
     const ctrl = new AbortController();
-    findSpot(text, ctrl.signal).then((found) => {
-      if (!found || ctrl.signal.aborted) return;
-      if (found.exact && found.spot.city && !selectedId) goTo(found.spot);
-      else setCityHit(found.spot);
+    findSpots(text, ctrl.signal).then((found) => {
+      if (!found.spots.length || ctrl.signal.aborted) return;
+      if (found.exact && found.spots[0].city && !selectedId) goTo(found.spots[0]);
+      else setSpots(found.spots);
     }).catch(() => undefined);
     return () => ctrl.abort();
   }, [debouncedQuery, lang]);
   /** Enter with no smart words: go to the address or city typed, if it is one. */
   const goTyped = async () => {
     const text = query.trim();
-    if (cityHit && cityHit.q === text) { goTo(cityHit); return; }
+    if (cityHit && cityHit.q === text) {
+      // a close or partial town name goes there too, unless the text also finds places to eat
+      if (cityHit.sure || visible.length === 0) goTo(cityHit);
+      return;
+    }
     if (text.length < 2) return;
-    const found = await findSpot(text, new AbortController().signal).catch(() => null);
-    if (found?.exact) goTo(found.spot);
-    else if (found) setCityHit(found.spot);
+    const found = await findSpots(text, new AbortController().signal).catch(() => null);
+    if (!found?.spots.length) return;
+    if (found.exact || visible.length === 0) goTo(found.spots[0]);
+    else setSpots(found.spots);
   };
   // Words the map understands, like a need, "open now" or a city. Used on Enter or by the button, never while typing.
   const smart = useMemo(() => {
@@ -814,7 +873,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     setFilter((f) => ({ ...f, ...Object.fromEntries(smart.needs.map((n) => [n, n === 'kosher' ? 0 : 1])) }));
     if (smart.openNow) setOpenNow(true);
     const hit = smart.city ? await findCity(smart.city, lang, new AbortController().signal).catch(() => null) : null;
-    const isCity = !!hit && isCityName(smart.city!, hit.name);
+    const isCity = !!hit && (!!hit.matched || isCityName(smart.city!, hit.name));
     setQuery(isCity || !smart.city ? smart.rest : L(`${smart.rest} ב${smart.city}`, `${smart.rest} in ${smart.city}`).trim());
     if (isCity) {
       setFocus({ key: Date.now(), points: [hit.point], zoom: 13 });
@@ -1215,7 +1274,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
                 setTab('near');
                 if (selectedId) deselect();
               }}
-              onFocus={() => sheet === 'peek' && setSheet('half')}
+              onFocus={() => { preloadTowns(); if (sheet === 'peek') setSheet('half'); }}
               onBlur={() => setTimeout(() => window.scrollTo(0, 0), 60)}
               enterKeyHint="search"
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); if (smart) applySmart(); else goTyped(); } }}
@@ -1248,12 +1307,27 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
               <span aria-hidden="true">✨</span> {L('הבנו! לחצו כדי לסנן לפי החיפוש', 'Got it! Tap to filter by your search')}
             </button>
           )}
-          {cityHit && !smart?.city && !selected && (
-            <button type="button" className="city-jump" onClick={() => goTo(cityHit)}>
-              <span aria-hidden="true">📍</span> {cityHit.city
-                ? L(`הצגת האזור של ${cityHit.name} במפה`, `Show ${cityHit.name} on the map`)
-                : L(`מעבר ל${cityHit.name} במפה`, `Go to ${cityHit.name} on the map`)}
-            </button>
+          {spots.length > 0 && !smart?.city && !selected && (
+            <div className="spot-list" role="group" aria-label={L('מקומות במפה שמתאימים לחיפוש', 'Places on the map that fit your search')}>
+              {spots[0].guess && <p className="spot-guess">{L('האם התכוונת ל...', 'Did you mean...')}</p>}
+              {spots.map((spot, i) => (
+                <button
+                  key={`${spot.name}-${i}`}
+                  type="button"
+                  className="city-jump spot-item"
+                  style={{ animationDelay: `${i * 55}ms` }}
+                  onClick={() => goTo(spot)}
+                >
+                  <span aria-hidden="true">📍</span>
+                  <span className="spot-text">
+                    <span>{spot.city
+                      ? L(`הצגת האזור של ${spot.name} במפה`, `Show ${spot.name} on the map`)
+                      : L(`מעבר ל${spot.name} במפה`, `Go to ${spot.name} on the map`)}</span>
+                    {spot.detail && <small>{spot.detail}</small>}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
           {tab === 'queue' ? (
             <CommunityQueue

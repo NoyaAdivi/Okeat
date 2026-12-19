@@ -1,5 +1,6 @@
 import type { LatLng } from './geo';
 import { MAPBOX_TOKEN } from './mapboxToken';
+import { bestTown, fixTownInAddress, normalize, stripSettlementWord, type TownMatch } from './townSearch';
 
 export interface GeoResult { name: string; detail: string; point: LatLng }
 
@@ -77,7 +78,17 @@ async function mapbox(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortS
 }
 
 /** Addresses, streets, cities and named places in Israel, closest-to-you first among equals, no duplicates. */
-export async function searchPlaces(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
+export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
+  // "הזית 4 מושב גיאה" → "הזית 4 גיאה", and a misspelled town at the end is corrected
+  let q = typed;
+  try {
+    q = await fixTownInAddress(typed, lang);
+    // just a town, misspelled: "גאיה" is searched as "גיאה"
+    if (!/\d/.test(q)) {
+      const town = await bestTown(q);
+      if (town && town.kind === 'typo' && town.score >= 0.84) q = lang === 'en' ? town.en : town.he;
+    }
+  } catch { q = typed; }
   let results: GeoResult[] = [];
   try { results = await photon(q, near, lang, signal); } catch (e) { if (signal.aborted) throw e; }
   // On Hebrew pages, a result without Hebrew letters is replaced by Mapbox's Hebrew one when there is one.
@@ -131,17 +142,28 @@ export async function searchPlaces(q: string, near: LatLng, lang: 'he' | 'en', s
   return unique;
 }
 
-/** A city, town or village by name, to move the map there. Photon first, Mapbox when Photon is down or finds nothing. */
-export async function findCity(q: string, lang: 'he' | 'en', signal: AbortSignal): Promise<{ name: string; point: LatLng } | null> {
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
-    const res = await fetchSoon(url, signal, 1500);
-    if (res.ok) {
-      const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
-      const f = json.features?.find((x) => ['city', 'town', 'village'].includes(x.properties.osm_value ?? ''));
-      if (f?.properties.name) return { name: f.properties.name, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } };
-    }
-  } catch (e) { if (signal.aborted) throw e; }
+/** A city, town or village by name, to move the map there. */
+export interface CityHit { name: string; point: LatLng; /** the text was this town's name, maybe with a typo */ matched?: boolean }
+
+const PLACE_KINDS = ['city', 'town', 'village', 'hamlet'];
+
+/** Photon's towns with this name, nearest to `near` first when given. */
+async function photonTown(q: string, lang: 'he' | 'en', signal: AbortSignal, near?: LatLng | null): Promise<CityHit | null> {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
+  const res = await fetchSoon(url, signal, 1500);
+  if (!res.ok) return null;
+  const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
+  const towns = (json.features ?? [])
+    .filter((x) => PLACE_KINDS.includes(x.properties.osm_value ?? '') && x.properties.name)
+    .map((f) => ({ name: f.properties.name!, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } }));
+  // the town with exactly this name, not one that only contains it ("גיאה" and not "גיאה מזרח")
+  const same = towns.filter((t) => normalize(t.name) === normalize(q));
+  const pool = same.length ? same : towns;
+  if (near) pool.sort((a, b) => meters(a.point, near) - meters(b.point, near));
+  return pool[0] ?? null;
+}
+
+async function mapboxTown(q: string, lang: 'he' | 'en', signal: AbortSignal): Promise<CityHit | null> {
   if (!MAPBOX_TOKEN) return null;
   const url = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}&country=il&language=${lang}&limit=1&types=place,locality&access_token=${MAPBOX_TOKEN}`;
   const res = await fetch(url, { signal });
@@ -149,6 +171,45 @@ export async function findCity(q: string, lang: 'he' | 'en', signal: AbortSignal
   const json = await res.json() as { features?: { properties: { name?: string }; geometry: { coordinates: [number, number] } }[] };
   const f = json.features?.[0];
   return f?.properties.name ? { name: f.properties.name, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } } : null;
+}
+
+/**
+ * The spot of a town from the official list. A checked spot is used as is; otherwise the map service is
+ * asked for that exact name (the list's spot only says which of two same-named towns is meant).
+ */
+export async function townSpot(town: TownMatch, lang: 'he' | 'en', signal: AbortSignal): Promise<CityHit | null> {
+  const name = lang === 'en' ? town.en : town.he;
+  if (town.checked && town.point) return { name, point: town.point, matched: true };
+  let hit: CityHit | null = null;
+  try { hit = await photonTown(town.he, 'he', signal, town.point); } catch (e) { if (signal.aborted) throw e; }
+  // a town with the same name far from where the list puts it is a different town
+  if (hit && town.point && normalize(hit.name) !== normalize(town.he) && meters(hit.point, town.point) > 15000) hit = null;
+  if (!hit) {
+    try { hit = await mapboxTown(town.he, 'he', signal); } catch (e) { if (signal.aborted) throw e; }
+    if (hit && town.point && meters(hit.point, town.point) > 15000) hit = null;
+  }
+  const point = hit?.point ?? town.point;
+  return point ? { name, point, matched: true } : null;
+}
+
+/**
+ * A city, town or village by name, to move the map there. Typos and words like "מושב" are fine:
+ * the official list of towns finds the name, then Photon, then Mapbox.
+ */
+export async function findCity(q: string, lang: 'he' | 'en', signal: AbortSignal): Promise<CityHit | null> {
+  try {
+    const town = await bestTown(q);
+    if (town) {
+      const spot = await townSpot(town, lang, signal);
+      if (spot) return spot;
+    }
+  } catch (e) { if (signal.aborted) throw e; }
+  const bare = stripSettlementWord(q);
+  try {
+    const hit = await photonTown(bare, lang, signal);
+    if (hit) return hit;
+  } catch (e) { if (signal.aborted) throw e; }
+  return mapboxTown(bare, lang, signal);
 }
 
 /**
