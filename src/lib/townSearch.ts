@@ -231,3 +231,36 @@ export async function fixTownInAddress(text: string, lang: 'he' | 'en'): Promise
   }
   return base;
 }
+
+const TO_FINAL: Record<string, string> = { 'כ': 'ך', 'מ': 'ם', 'נ': 'ן', 'פ': 'ף', 'צ': 'ץ' };
+
+/** Final letters where they belong: "דיזנגופ" → "דיזנגוף", "ךפר" → "כפר". */
+export function fixFinalLetters(text: string): string {
+  return text.replace(/[\u05D0-\u05EA]+/g, (word) => {
+    if (word.length < 2) return word;
+    const middle = word.slice(0, -1).replace(/[ךםןףץ]/g, (c) => FINALS[c]);
+    const last = word.slice(-1);
+    return middle + (TO_FINAL[last] ?? last);
+  });
+}
+
+/** Words before a street name that are not part of it. */
+const STREET_WORD = /^(?:רחוב|רח|שדרות|שד|דרך|סמטת|סמ|כיכר|ככר|street|st|road|rd|avenue|ave|blvd)\s+/i;
+
+/**
+ * Is `found` the name that was typed, allowing a typo or two?
+ * "דיזינגוף" fits "דיזנגוף", "רחוב הרצל" fits "הרצל 5", "פיצה" does not fit "פיצריה".
+ */
+export function closeName(typed: string, found: string): boolean {
+  const a = normalize(typed).replace(STREET_WORD, '').replace(/\d+/g, '').trim();
+  const b = normalize(found).replace(STREET_WORD, '').replace(/\d+/g, '').trim();
+  if (a.length < 2 || !b) return false;
+  if (b.includes(a) || (a.length >= 3 && a.includes(b) && b.length >= a.length - 2)) return true;
+  const pa = plain(a);
+  const pb = plain(b);
+  if (pa === pb) return true;
+  // short names must match closely: "הרצל" is not "הרצוג"
+  const allowed = pa.length >= 8 ? 2 : pa.length >= 5 ? 1 : 0;
+  if (!allowed) return sound(a) === sound(b) && pa.length >= 4;
+  return editDistance(pa, pb) <= allowed || editDistance(sound(a), sound(b)) <= allowed - 1;
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LOCALITIES } from '../src/lib/localities.ts';
-import { bestTown, editDistance, fixTownInAddress, matchTowns, setTownList, stripSettlementWord, type Row } from '../src/lib/townSearch.ts';
+import { bestTown, closeName, editDistance, fixFinalLetters, fixTownInAddress, matchTowns, setTownList, stripSettlementWord, type Row } from '../src/lib/townSearch.ts';
 
 setTownList(LOCALITIES as Row[]);
 
@@ -54,4 +54,20 @@ test('a misspelled town in an address is corrected', async () => {
 test('two swapped letters are one mistake', () => {
   assert.equal(editDistance('גאיה', 'גיאה'), 1);
   assert.equal(editDistance('חולון', 'חולון'), 0);
+});
+
+test('final letters are put where they belong', () => {
+  assert.equal(fixFinalLetters('דיזנגופ 50 תל אביב'), 'דיזנגוף 50 תל אביב');
+  assert.equal(fixFinalLetters('ךפר סבא'), 'כפר סבא');
+  assert.equal(fixFinalLetters('הרצל 5'), 'הרצל 5');
+});
+
+test('a street or area name with a typo still fits', () => {
+  assert.equal(closeName('דיזינגוף', 'דיזנגוף 50'), true);
+  assert.equal(closeName('רחוב הרצל', 'הרצל 5'), true);
+  assert.equal(closeName('רמת אביב', 'רמת אביב ג'), true);
+  assert.equal(closeName('נווה צדק', 'נוה צדק'), true);
+  assert.equal(closeName('ביאליק', 'הרצל'), false);
+  assert.equal(closeName('הרצל', 'הרצוג 5'), false);
+  assert.equal(closeName('פיצה', 'פיצריה'), false);
 });

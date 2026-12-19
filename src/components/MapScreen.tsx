@@ -36,8 +36,8 @@ import AddInfoDialog from './AddInfoDialog';
 import PlaceCommunity from './PlaceCommunity';
 import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
-import { findCity, searchPlaces, townSpot } from '@/lib/geocode';
-import { matchTowns, preloadTowns, type TownMatch } from '@/lib/townSearch';
+import { findAreas, findCity, searchPlaces, townSpot } from '@/lib/geocode';
+import { matchTowns, preloadTowns, stripSettlementWord, type TownMatch } from '@/lib/townSearch';
 import { logCity, logSearch } from '@/lib/places';
 import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
 import DisplayToggles from './DisplayToggles';
@@ -89,6 +89,17 @@ interface Props {
   initialCuisine?: string | null;
   /** From /map?add=1: start by picking a spot for a new place. */
   addOnLoad?: boolean;
+}
+
+/** Places picked from the search, kept on this device only, for next time. */
+const RECENT_KEY = 'okeat-recent-spots';
+
+/** The part of a name that was typed, in bold: "גי" in "גיאה". */
+function Highlight({ text, typed }: { text: string; typed: string }) {
+  const t = stripSettlementWord(typed).trim();
+  const at = t.length >= 1 ? text.toLowerCase().indexOf(t.toLowerCase()) : -1;
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)}<mark>{text.slice(at, at + t.length)}</mark>{text.slice(at + t.length)}</>;
 }
 
 export default function MapScreen({ initialPlaceId = null, authError = false, initialNeed = null, addOnLoad = false, initialQuery = '', initialCuisine = null }: Props) {
@@ -766,6 +777,31 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   };
   const [spots, setSpots] = useState<Spot[]>([]);
   const cityHit = spots[0] ?? null;
+  // The last places picked, shown when the empty search box is in use
+  const [recent, setRecent] = useState<Spot[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+      if (Array.isArray(saved)) {
+        setRecent(saved.filter((x) => x && typeof x.name === 'string' && typeof x.point?.lat === 'number' && typeof x.point?.lng === 'number').slice(0, 3));
+      }
+    } catch { /* blocked storage */ }
+  }, []);
+  const remember = (spot: Spot) => {
+    const keep: Spot = { q: '', name: spot.name, detail: spot.detail, point: spot.point, zoom: spot.zoom, city: spot.city, sure: true };
+    setRecent((list) => {
+      const next = [keep, ...list.filter((x) => x.name !== keep.name)].slice(0, 3);
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* blocked storage */ }
+      return next;
+    });
+  };
+  const forgetRecent = () => {
+    setRecent([]);
+    try { localStorage.removeItem(RECENT_KEY); } catch { /* blocked storage */ }
+  };
+  const [searchFocus, setSearchFocus] = useState(false);
+  // the suggestion chosen with the arrow keys (-1: none)
+  const [active, setActive] = useState(-1);
   const goTo = async (spot: Spot) => {
     let target = spot;
     if (spot.town && !(spot.town.checked && spot.town.point)) {
@@ -781,6 +817,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     setMapCenter(target.point);
     setSearchCenter(target.point);
     if (target.city) logCity(sb, target.name, target.point.lat, target.point.lng);
+    remember(target);
     setSpots([]);
     setQuery('');
     setSheet('peek');
@@ -822,18 +859,27 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     }
     if (parsed.rest !== text && !parsed.city) return none; // a sentence, not the name of a city
     const towns = await matchTowns(text, 4).catch(() => [] as TownMatch[]);
-    if (towns.length) {
-      const top = towns[0];
+    const top = towns[0];
+    if (top?.kind === 'exact') {
       // a checked spot can be used now; any other is asked for only if the town is surely the one meant
       const list = towns.map((t) => townToSpot(text, t));
-      if (top.kind === 'exact' && !(top.checked && top.point)) {
+      if (!(top.checked && top.point)) {
         const found = await townSpot(top, lang, signal).catch(() => null);
         if (found) list[0] = { ...list[0], point: found.point, town: { ...top, point: found.point, checked: true } };
         else return { spots: list.slice(1), exact: false };
       }
-      return { spots: list, exact: top.kind === 'exact' };
+      return { spots: list, exact: true };
     }
-    // not in the list of towns: a neighborhood or an area the map service knows
+    // neighborhoods ("רמת אביב", "נווה צדק") next to close town names; a neighborhood with this very name comes first
+    const areas = await findAreas(text, me ?? searchCenter, lang, signal).catch(() => []);
+    const areaSpot = (a: (typeof areas)[number]): Spot => ({ q: text, name: a.name, detail: a.detail || undefined, point: a.point, zoom: 15, city: false, sure: a.exact });
+    const mixed = [
+      ...areas.filter((a) => a.exact).map(areaSpot),
+      ...towns.map((t) => townToSpot(text, t)),
+      ...areas.filter((a) => !a.exact).map(areaSpot),
+    ].slice(0, 4);
+    if (mixed.length) return { spots: mixed, exact: false };
+    // not in the list of towns, and not a neighborhood: an area the map service knows
     const hit = await findCity(text, lang, signal);
     return hit ? { spots: [{ q: text, ...hit, zoom: 13, city: true, sure: true }], exact: isCityName(text, hit.name) } : none;
   };
@@ -862,6 +908,19 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     if (!found?.spots.length) return;
     if (found.exact || visible.length === 0) goTo(found.spots[0]);
     else setSpots(found.spots);
+  };
+  // What shows under the search: suggestions for the text, or the recent picks while the empty box is in use.
+  const showingRecent = !query.trim() && searchFocus && recent.length > 0 && !selected;
+  const options: Spot[] = showingRecent ? recent : spots.length > 0 && !selected && !parseSearch(query).city ? spots : [];
+  useEffect(() => { setActive(-1); }, [spots, showingRecent]);
+  useEffect(() => {
+    if (active >= 0) document.getElementById(`spot-option-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+  /** How far a suggestion is from you, when both spots are known for sure. */
+  const spotDistance = (spot: Spot) => {
+    if (!me) return null;
+    if (spot.town && !(spot.town.checked && spot.town.point)) return null;
+    return formatMeters(haversine(me, spot.point), lang);
   };
   // Words the map understands, like a need, "open now" or a city. Used on Enter or by the button, never while typing.
   const smart = useMemo(() => {
@@ -1271,13 +1330,44 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
+                setSearchFocus(true);
                 setTab('near');
                 if (selectedId) deselect();
               }}
-              onFocus={() => { preloadTowns(); if (sheet === 'peek') setSheet('half'); }}
-              onBlur={() => setTimeout(() => window.scrollTo(0, 0), 60)}
+              onFocus={() => { preloadTowns(); setSearchFocus(true); if (sheet === 'peek') setSheet('half'); }}
+              // a moment later, so a tap on a suggestion still lands
+              onBlur={() => { setTimeout(() => window.scrollTo(0, 0), 60); setTimeout(() => setSearchFocus(false), 250); }}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={options.length > 0}
+              aria-controls="spot-options"
+              aria-activedescendant={active >= 0 && active < options.length ? `spot-option-${active}` : undefined}
               enterKeyHint="search"
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); if (smart) applySmart(); else goTyped(); } }}
+              onKeyDown={(e) => {
+                // arrows move between the suggestions, Enter picks one, Esc closes them
+                if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length > 0) {
+                  e.preventDefault();
+                  const step = e.key === 'ArrowDown' ? 1 : -1;
+                  setActive((a) => { const next = a + step; return next < -1 ? options.length - 1 : next >= options.length ? -1 : next; });
+                  return;
+                }
+                if (e.key === 'Escape' && options.length > 0) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSpots([]);
+                  setSearchFocus(false);
+                  setActive(-1);
+                  return;
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const pick = active >= 0 ? options[active] : undefined;
+                  e.currentTarget.blur();
+                  if (pick) goTo(pick);
+                  else if (smart) applySmart();
+                  else goTyped();
+                }
+              }}
             />
             {query && (
               <button type="button" className="search-clear" aria-label={L('ניקוי החיפוש', 'Clear the search')} onClick={() => { setQuery(''); if (selectedId) deselect(); }}>
@@ -1307,26 +1397,44 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
               <span aria-hidden="true">✨</span> {L('הבנו! לחצו כדי לסנן לפי החיפוש', 'Got it! Tap to filter by your search')}
             </button>
           )}
-          {spots.length > 0 && !smart?.city && !selected && (
-            <div className="spot-list" role="group" aria-label={L('מקומות במפה שמתאימים לחיפוש', 'Places on the map that fit your search')}>
-              {spots[0].guess && <p className="spot-guess">{L('האם התכוונת ל...', 'Did you mean...')}</p>}
-              {spots.map((spot, i) => (
-                <button
-                  key={`${spot.name}-${i}`}
-                  type="button"
-                  className="city-jump spot-item"
-                  style={{ animationDelay: `${i * 55}ms` }}
-                  onClick={() => goTo(spot)}
-                >
-                  <span aria-hidden="true">📍</span>
-                  <span className="spot-text">
-                    <span>{spot.city
-                      ? L(`הצגת האזור של ${spot.name} במפה`, `Show ${spot.name} on the map`)
-                      : L(`מעבר ל${spot.name} במפה`, `Go to ${spot.name} on the map`)}</span>
-                    {spot.detail && <small>{spot.detail}</small>}
-                  </span>
-                </button>
-              ))}
+          {options.length > 0 && (
+            <div className="spot-list">
+              {showingRecent
+                ? (
+                  <div className="spot-head">
+                    <span>{L('חיפושים אחרונים', 'Recent searches')}</span>
+                    <button type="button" className="spot-clear" onClick={forgetRecent}>{L('ניקוי', 'Clear')}</button>
+                  </div>
+                )
+                : options[0].guess && <p className="spot-guess">{L('האם התכוונת ל...', 'Did you mean...')}</p>}
+              <div id="spot-options" className="spot-options" role="listbox" aria-label={showingRecent ? L('חיפושים אחרונים', 'Recent searches') : L('מקומות במפה שמתאימים לחיפוש', 'Places on the map that fit your search')}>
+                {options.map((spot, i) => {
+                  const far = spotDistance(spot);
+                  const name = <Highlight text={spot.name} typed={showingRecent ? '' : spot.q} />;
+                  return (
+                    <button
+                      key={`${spot.name}-${i}`}
+                      id={`spot-option-${i}`}
+                      type="button"
+                      role="option"
+                      aria-selected={i === active}
+                      className={`city-jump spot-item${i === active ? ' active' : ''}`}
+                      style={{ animationDelay: `${i * 55}ms` }}
+                      onMouseEnter={() => setActive(i)}
+                      onClick={() => goTo(spot)}
+                    >
+                      <span aria-hidden="true">{showingRecent ? '🕘' : '📍'}</span>
+                      <span className="spot-text">
+                        <span>{spot.city
+                          ? (lang === 'en' ? <>Show {name} on the map</> : <>הצגת האזור של {name} במפה</>)
+                          : (lang === 'en' ? <>Go to {name} on the map</> : <>מעבר ל{name} במפה</>)}</span>
+                        {spot.detail && <small>{spot.detail}</small>}
+                      </span>
+                      {far && <span className="spot-far">{far}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
           {tab === 'queue' ? (

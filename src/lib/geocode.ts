@@ -1,6 +1,6 @@
 import type { LatLng } from './geo';
 import { MAPBOX_TOKEN } from './mapboxToken';
-import { bestTown, fixTownInAddress, normalize, stripSettlementWord, type TownMatch } from './townSearch';
+import { bestTown, closeName, fixFinalLetters, fixTownInAddress, normalize, stripSettlementWord, type TownMatch } from './townSearch';
 
 export interface GeoResult { name: string; detail: string; point: LatLng }
 
@@ -82,7 +82,7 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
   // "הזית 4 מושב גיאה" → "הזית 4 גיאה", and a misspelled town at the end is corrected
   let q = typed;
   try {
-    q = await fixTownInAddress(typed, lang);
+    q = await fixTownInAddress(fixFinalLetters(typed), lang);
     // just a town, misspelled: "גאיה" is searched as "גיאה"
     if (!/\d/.test(q)) {
       const town = await bestTown(q);
@@ -109,7 +109,9 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
     const num = parts[2];
     const cityPart = parts[3].replace(/^[,\s]+/, '').trim();
     const inCity = (r: GeoResult) => !cityPart || (r.detail || r.name).includes(cityPart);
-    const onStreet = (r: GeoResult) => r.name.includes(streetPart);
+    // the street as typed; only when no result has it, a close name ("דיזינגוף" is "דיזנגוף")
+    const strict = results.some((r) => r.name.includes(streetPart));
+    const onStreet = (r: GeoResult) => r.name.includes(streetPart) || (!strict && closeName(streetPart, r.name));
     const hasNum = (r: GeoResult) => new RegExp(`(^|\\D)${num}(\\D|$)`).test(r.name);
     const exact = (r: GeoResult) => hasNum(r) && onStreet(r) && inCity(r);
     if (streetPart && !results.some(exact)) {
@@ -190,6 +192,37 @@ export async function townSpot(town: TownMatch, lang: 'he' | 'en', signal: Abort
   }
   const point = hit?.point ?? town.point;
   return point ? { name, point, matched: true } : null;
+}
+
+export interface AreaHit { name: string; detail: string; point: LatLng; exact: boolean }
+
+/**
+ * Neighborhoods and areas ("רמת אביב", "נווה צדק"), which are not in the list of towns.
+ * Only names close to what was typed count, so a dish or a restaurant name finds nothing.
+ */
+export async function findAreas(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<AreaHit[]> {
+  const text = fixFinalLetters(q.trim());
+  if (text.length < 3) return [];
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=8&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}&bbox=${IL_BBOX}`
+    + `&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place:suburb&osm_tag=place:neighbourhood&osm_tag=place:quarter`;
+  let json: { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
+  try {
+    const res = await fetchSoon(url, signal, 2000);
+    if (!res.ok) return [];
+    json = await res.json();
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return [];
+  }
+  const out: AreaHit[] = [];
+  for (const f of json.features ?? []) {
+    const p = f.properties;
+    if (!p.name || !closeName(text, p.name)) continue;
+    const point = { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] };
+    if (out.some((o) => meters(o.point, point) < 300)) continue;
+    out.push({ name: p.name, detail: p.city || p.locality || p.county || '', point, exact: normalize(p.name) === normalize(text) });
+  }
+  return out.sort((a, b) => Number(b.exact) - Number(a.exact)).slice(0, 4);
 }
 
 /**
