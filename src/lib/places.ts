@@ -1086,15 +1086,17 @@ export interface AdminPendingClaim {
 export type ClaimHow = 'user' | 'votes' | 'admin' | 'system';
 export interface ClaimHistoryItem {
   id: string; placeId: string; placeName: string; address: string | null; need: Need; level: string;
-  status: 'verified' | 'rejected' | 'disputed' | 'superseded'; source: string; confirms: number; rejects: number;
+  status: 'verified' | 'rejected' | 'disputed' | 'superseded' | 'pending'; source: string; confirms: number; rejects: number;
   proposedAt: string; proposedBy: string | null; verifiedAt: string | null; lastConfirmedAt: string | null; decidedAt: string | null;
-  certificate: boolean; how: ClaimHow; decidedBy: string | null; votes: ClaimVote[];
+  certificate: boolean; how: ClaimHow; decidedBy: string | null; votes: ClaimVote[]; hoursToConfirm?: number | null;
   events: { kind: string; how: ClaimHow; at: string; by: string | null }[];
 }
 export interface ClaimSummary {
   verified: number; byVotes: number; byAdmin: number; imported: number; pending: number; rejected: number; disputed: number;
   certificates: number; stale: number; avgHours: number | null; votes: number; voters: number;
 }
+/** The details behind one number of the trust summary (migration 0064). */
+export type TrustView = 'verified' | 'by_votes' | 'by_admin' | 'imported' | 'community_verified' | 'certificates' | 'stale' | 'voted';
 export interface ClaimHistory { total: number; items: ClaimHistoryItem[]; summary: ClaimSummary | null }
 
 /** Admin: everything waiting for the community, also what you already voted on. Null before migration 0060. */
@@ -1104,10 +1106,11 @@ export async function fetchAdminPendingClaims(sb: SupabaseClient): Promise<Admin
 }
 
 /** Admin: what was decided, by whom and when. Null before migration 0060. */
-export async function fetchClaimHistory(sb: SupabaseClient, opts: { search?: string; status?: string | null; source?: 'community' | 'imported' | null; limit?: number; offset?: number }): Promise<ClaimHistory | null> {
+export async function fetchClaimHistory(sb: SupabaseClient, opts: { search?: string; status?: string | null; source?: 'community' | 'imported' | null; limit?: number; offset?: number; view?: TrustView | null }): Promise<ClaimHistory | null> {
   const { data, error } = await sb.rpc('admin_claim_history', {
     p_search: opts.search || null, p_status: opts.status ?? null, p_source: opts.source === undefined ? 'community' : opts.source,
     p_limit: opts.limit ?? 50, p_offset: opts.offset ?? 0,
+    ...(opts.view ? { p_view: opts.view } : {}), // only sent when used, so the list still works before migration 0064
   });
   return error ? null : (data as ClaimHistory);
 }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  fetchClaimHistory, moderateClaim, type AdminPendingClaim, type ClaimHistory, type ClaimHistoryItem, type ClaimHow, type ClaimVote,
+  fetchClaimHistory, moderateClaim, type AdminPendingClaim, type ClaimHistory, type ClaimHistoryItem, type ClaimHow, type ClaimVote, type TrustView,
 } from '@/lib/places';
 import { levelInfo, levelText, needLabel, type Level, type Need } from '@/lib/types';
 import { friendly } from '@/lib/errors';
@@ -101,9 +101,11 @@ const STATUS: Record<ClaimHistoryItem['status'], { he: string; en: string; cls: 
   rejected: { he: 'נדחה', en: 'Rejected', cls: 'no', emoji: '🚫' },
   disputed: { he: 'במחלוקת', en: 'Disputed', cls: 'warn', emoji: '⚖️' },
   superseded: { he: 'הוחלף במידע חדש', en: 'Replaced by newer info', cls: 'old', emoji: '🔄' },
+  pending: { he: 'מחכה לקהילה', en: 'Waiting for the community', cls: 'warn', emoji: '⏳' },
 };
 
 function howText(c: ClaimHistoryItem, L: L) {
+  if (c.status === 'pending') return c.confirms === 1 ? L('עוד לא הוחלט: אישור אחד עד עכשיו', 'Not decided yet: one confirmation so far') : L(`עוד לא הוחלט: ${c.confirms} אישורים עד עכשיו`, `Not decided yet: ${c.confirms} confirmations so far`);
   const how: ClaimHow = c.how;
   if (how === 'votes') {
     const n = c.votes.filter((v) => v.vote === (c.status === 'rejected' || c.status === 'disputed' ? -1 : 1)).length;
@@ -123,10 +125,24 @@ const EVENT: Record<string, [string, string]> = {
 const HOW: Record<ClaimHow, [string, string]> = { user: ['על ידי', 'by'], votes: ['בהצבעות', 'by votes'], admin: ['על ידי מנהל', 'by admin'], system: ['אוטומטית', 'automatically'] };
 
 /** Admin: how much the information on the site can be trusted, and the story of every decision since the site began. */
-export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
+export default function TrustPanel({ sb, onOpenPending }: { sb: SupabaseClient; onOpenPending?: () => void }) {
   const L = useL();
-  const [status, setStatus] = useState<string | null>(null);
-  const [source, setSource] = useState<'community' | 'imported' | null>('community');
+  const [status, setStatusRaw] = useState<string | null>(null);
+  const [source, setSourceRaw] = useState<'community' | 'imported' | null>('community');
+  // the number that was clicked in the summary: its own list, instead of the filters below
+  const [view, setView] = useState<{ id: TrustView | null; label: string; card: number } | null>(null);
+  const cardRef = useRef(-1);
+  const listTop = useRef<HTMLDivElement>(null);
+  const setStatus = (v: string | null) => { setView(null); setStatusRaw(v); };
+  const setSource = (v: 'community' | 'imported' | null) => { setView(null); setSourceRaw(v); };
+  /** Opens the details behind one number: a list of exactly what was counted. */
+  const openView = (id: TrustView | null, label: string, st: string | null = null) => {
+    setView({ id, label, card: cardRef.current });
+    setStatusRaw(st);
+    setSourceRaw(null);
+    setTyped('');
+    setTimeout(() => listTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   const [data, setData] = useState<ClaimHistory | null | undefined>(undefined);
@@ -137,18 +153,18 @@ export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
   useEffect(() => {
     let live = true;
     setData(undefined);
-    fetchClaimHistory(sb, { search, status, source }).then((d) => {
+    fetchClaimHistory(sb, { search, status, source, view: view?.id ?? null }).then((d) => {
       if (!live) return;
       if (d?.summary) summary.current = d.summary;
       setData(d);
     });
     return () => { live = false; };
-  }, [sb, search, status, source]);
+  }, [sb, search, status, source, view]);
 
   const loadMore = async () => {
     if (!data) return;
     setMore(true);
-    const next = await fetchClaimHistory(sb, { search, status, source, offset: data.items.length });
+    const next = await fetchClaimHistory(sb, { search, status, source, view: view?.id ?? null, offset: data.items.length });
     if (next) setData({ ...data, items: [...data.items, ...next.items] });
     setMore(false);
   };
@@ -170,17 +186,26 @@ export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
       <p className="muted">{L('כל מידע שאושר, נדחה או הוחלף מאז שהאתר התחיל: מי הוסיף, מי אישר, מתי, ואיך הוחלט.', 'Everything confirmed, rejected or replaced since the site began: who added it, who confirmed, when, and how it was decided.')}</p>
       {s && (
         <ul className="dash-numbers trust-summary">
-          <li><b>{s.verified.toLocaleString()}</b><span>{L('פרטי מידע מאומתים', 'Confirmed details')}</span></li>
-          <li><b>{s.byVotes.toLocaleString()}</b><span>{L('אושרו בשלושה אישורים', 'Confirmed by three people')}</span><em className="ins-change">{pct(s.byVotes)}</em></li>
-          <li><b>{s.byAdmin.toLocaleString()}</b><span>{L('אושרו על ידי מנהל', 'Approved by an admin')}</span><em className="ins-change">{pct(s.byAdmin)}</em></li>
-          <li><b>{s.imported.toLocaleString()}</b><span>{L('יובאו אוטומטית', 'Imported automatically')}</span><em className="ins-change">{pct(s.imported)}</em></li>
-          <li><b>{s.pending.toLocaleString()}</b><span>{L('מחכים לקהילה', 'Waiting')}</span></li>
-          <li><b>{s.rejected.toLocaleString()}</b><span>{L('נדחו', 'Rejected')}</span></li>
-          <li><b>{s.disputed.toLocaleString()}</b><span>{L('במחלוקת', 'Disputed')}</span></li>
-          <li><b>{s.certificates.toLocaleString()}</b><span>{L('תעודות כשרות מאומתות', 'Confirmed kosher certificates')}</span></li>
-          <li><b>{s.stale.toLocaleString()}</b><span>{L('לא אושרו מחדש מעל שנה', 'Not reconfirmed in over a year')}</span></li>
-          <li><b>{s.avgHours == null ? '—' : s.avgHours < 48 ? L(`${s.avgHours} שעות`, `${s.avgHours} h`) : L(`${Math.round(s.avgHours / 24)} ימים`, `${Math.round(s.avgHours / 24)} days`)}</b><span>{L('זמן ממוצע עד אישור', 'Average time to confirm')}</span></li>
-          <li><b>{s.votes.toLocaleString()}</b><span>{L(`הצבעות של ${s.voters} אנשים`, `votes by ${s.voters} people`)}</span></li>
+          {([
+            [s.verified.toLocaleString(), L('פרטי מידע מאומתים', 'Confirmed details'), '', () => openView('verified', L('כל פרטי המידע המאומתים', 'All confirmed details'))],
+            [s.byVotes.toLocaleString(), L('אושרו בשלושה אישורים', 'Confirmed by three people'), pct(s.byVotes), () => openView('by_votes', L('מה שאושר בשלושה אישורים של אנשים', 'Confirmed by three people'))],
+            [s.byAdmin.toLocaleString(), L('אושרו על ידי מנהל', 'Approved by an admin'), pct(s.byAdmin), () => openView('by_admin', L('מה שאושר על ידי מנהל', 'Approved by an admin'))],
+            [s.imported.toLocaleString(), L('יובאו אוטומטית', 'Imported automatically'), pct(s.imported), () => openView('imported', L('מה שיובא אוטומטית', 'Imported automatically'))],
+            [s.pending.toLocaleString(), L('מחכים לקהילה', 'Waiting'), '', () => onOpenPending?.()],
+            [s.rejected.toLocaleString(), L('נדחו', 'Rejected'), '', () => openView(null, L('כל מה שנדחה', 'Everything rejected'), 'rejected')],
+            [s.disputed.toLocaleString(), L('במחלוקת', 'Disputed'), '', () => openView(null, L('כל מה שבמחלוקת', 'Everything disputed'), 'disputed')],
+            [s.certificates.toLocaleString(), L('תעודות כשרות מאומתות', 'Confirmed kosher certificates'), '', () => openView('certificates', L('כשרות עם תעודה מאומתת', 'Kosher with a confirmed certificate'))],
+            [s.stale.toLocaleString(), L('לא אושרו מחדש מעל שנה', 'Not reconfirmed in over a year'), '', () => openView('stale', L('מה שלא אושר מחדש מעל שנה', 'Not reconfirmed in over a year'))],
+            [s.avgHours == null ? '—' : s.avgHours < 48 ? L(`${s.avgHours} שעות`, `${s.avgHours} h`) : L(`${Math.round(s.avgHours / 24)} ימים`, `${Math.round(s.avgHours / 24)} days`), L('זמן ממוצע עד אישור', 'Average time to confirm'), '', () => openView('community_verified', L('כמה זמן לקח לאשר כל פרט', 'How long each detail took to confirm'))],
+            [s.votes.toLocaleString(), L(`הצבעות של ${s.voters} אנשים`, `votes by ${s.voters} people`), '', () => openView('voted', L('כל מה שהצביעו עליו', 'Everything people voted on'))],
+          ] as [string, string, string, () => void][]).map(([num, label, change, open], i) => (
+            <li key={i}>
+              <button type="button" className="trust-card" onClick={() => { cardRef.current = i; open(); }} aria-pressed={i === 4 ? undefined : !!view && view.card === i}>
+                <b>{num}</b><span>{label}</span>{change && <em className="ins-change">{change}</em>}
+                <small className="trust-card-more">{i === 4 ? L('למעבר לרשימה ←', 'Open the list ←') : L('לפירוט ←', 'Details ←')}</small>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
 
@@ -196,6 +221,15 @@ export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
             <button key={k ?? 'both'} type="button" aria-pressed={source === k} onClick={() => setSource(k)}>{label}</button>
           ))}
         </div>
+      </div>
+
+      <div ref={listTop} className="trust-view-top">
+        {view && (
+          <div className="trust-view" role="status">
+            <span>{L('מציג:', 'Showing:')} <b>{view.label}</b></span>
+            <button type="button" className="chip-act" onClick={() => { setView(null); setStatusRaw(null); setSourceRaw('community'); }}>{L('✕ חזרה לכל ההיסטוריה', '✕ Back to the full history')}</button>
+          </div>
+        )}
       </div>
 
       {data === undefined ? <><div className="skeleton" /><div className="skeleton" /></> : (
@@ -215,7 +249,10 @@ export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
                       <GoogleLink name={c.placeName} address={c.address} />
                     </div>
                     <div className="small">{what(c.need, c.level, L)} {c.certificate && <span className="trust-tag">📜 {L('יש תעודה', 'Certificate')}</span>}</div>
-                    <div className="small"><b>{howText(c, L)}</b>{c.decidedAt && <> · {when(c.decidedAt, L)}</>}</div>
+                    <div className="small"><b>{howText(c, L)}</b>{c.decidedAt && c.status !== 'pending' && <> · {when(c.decidedAt, L)}</>}</div>
+                    {view?.id === 'community_verified' && c.hoursToConfirm != null && (
+                      <div className="small"><span className="trust-tag">⏱️ {c.hoursToConfirm < 48 ? L(`אושר אחרי ${c.hoursToConfirm} שעות`, `Confirmed after ${c.hoursToConfirm} h`) : L(`אושר אחרי ${Math.round(c.hoursToConfirm / 24)} ימים`, `Confirmed after ${Math.round(c.hoursToConfirm / 24)} days`)}</span></div>
+                    )}
                     <div className="muted small">
                       {c.proposedBy ? L(`הוסיף/ה ${c.proposedBy}`, `Added by ${c.proposedBy}`) : L('נוסף אוטומטית', 'Added automatically')} · {when(c.proposedAt, L)}
                       {c.lastConfirmedAt && c.lastConfirmedAt !== c.verifiedAt && <> · {L('אושר שוב לאחרונה', 'Last reconfirmed')} {when(c.lastConfirmedAt, L)}</>}

@@ -225,7 +225,7 @@ export default function AdminView() {
               )}
             </>)}
             {tab === 'insights' && admin && <InsightsPanel sb={sb} />}
-            {tab === 'trust' && admin && <TrustPanel sb={sb} />}
+            {tab === 'trust' && admin && <TrustPanel sb={sb} onOpenPending={() => openTab('community')} />}
             {tab === 'community' && admin && adminPending && <PendingClaimsPanel sb={sb} items={adminPending} onChanged={load} />}
             {tab === 'community' && admin && adminPending === null && <p className="warnbox">{L('כדי לראות גם מה שכבר אישרת, צריך להריץ פעם אחת את 0060_claim_history.sql ב-Supabase. בינתיים מוצג רק מה שעוד לא הצבעת עליו:', 'To also see what you already confirmed, run 0060_claim_history.sql once in Supabase. Until then, only what you have not voted on is shown:')}</p>}
             {tab === 'community' && !(admin && adminPending) && (
