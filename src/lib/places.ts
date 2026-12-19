@@ -1184,3 +1184,11 @@ export async function fetchStatDays(sb: SupabaseClient, days: number): Promise<S
   if (error) { if (/admin_stat_days|function/i.test(error.message)) return null; throw error; }
   return data as StatDays;
 }
+
+/** Admin: remove a kosher certificate, and with alsoInfo also the kosher information itself (migration 0067). */
+export async function adminRemoveCertificate(sb: SupabaseClient, claimId: string, alsoInfo: boolean) {
+  const { data, error } = await sb.rpc('admin_remove_certificate', { p_claim: claimId, p_also_info: alsoInfo });
+  if (error) throw error;
+  // the photo file too, so the old link stops working (if storage allows it; the certificate is already gone either way)
+  if (typeof data === 'string' && data) await sb.storage.from('certificates').remove([data]).then(() => undefined, () => undefined);
+}

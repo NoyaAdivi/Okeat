@@ -2617,3 +2617,12 @@ a.change-place:hover { color: var(--peach-deep); text-decoration: underline; }
 .stat-bar { width: 45%; }
 .stat-bar i { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--peach); }
 @media (prefers-reduced-motion: reduce) { .stat-details { animation: none; } }
+
+/* Admin: delete a certificate / remove info, with a calm "are you sure?" box */
+.chip-act.danger { color: var(--warn); }
+.chip-act.danger:hover { background: var(--warn-soft); }
+.cert-sure { display: grid; gap: 8px; margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); }
+.cert-sure p { margin: 0; font-size: 0.875rem; }
+.cert-sure .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.cert-done { margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: var(--vegan-soft); font-size: 0.875rem; }
+.trust-acts { margin-top: 6px; }

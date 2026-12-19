@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { certificateUrl, fetchAdminCertificates, type AdminCertificate } from '@/lib/places';
+import { adminRemoveCertificate, certificateUrl, fetchAdminCertificates, type AdminCertificate } from '@/lib/places';
 import { friendly } from '@/lib/errors';
 import { useL } from './LangProvider';
 import GoogleLink from './GoogleLink';
@@ -20,7 +20,22 @@ export default function CertificatesPanel({ sb }: { sb: SupabaseClient }) {
   const [show, setShow] = useState<Show>('all');
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { fetchAdminCertificates(sb).then(setRows).catch((e) => setError(friendly(e, lang))); }, [sb, lang]);
+  // which certificate is asking "are you sure?", and for what
+  const [sure, setSure] = useState<{ id: string; alsoInfo: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState('');
+  const load = () => fetchAdminCertificates(sb).then(setRows).catch((e) => setError(friendly(e, lang)));
+  useEffect(() => { load(); }, [sb, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove = async (c: AdminCertificate, alsoInfo: boolean) => {
+    setBusy(true);
+    try {
+      await adminRemoveCertificate(sb, c.claimId, alsoInfo);
+      setDone(alsoInfo ? L(`התעודה והכשרות של ${c.placeName} הוסרו.`, `The certificate and kosher info of ${c.placeName} were removed.`) : L(`התעודה של ${c.placeName} הוסרה. הכשרות נשארה, בלי תעודה.`, `The certificate of ${c.placeName} was removed. The kosher info stays, without a certificate.`));
+      setSure(null);
+      await load();
+    } catch (e) { setError(friendly(e, lang)); }
+    setBusy(false);
+  };
 
   const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }, []);
   const daysLeft = (c: AdminCertificate) => Math.round((new Date(c.validUntil).getTime() - today) / DAY);
@@ -38,7 +53,6 @@ export default function CertificatesPanel({ sb }: { sb: SupabaseClient }) {
     pending: { text: L('● מחכה לאישור', '● Waiting for approval'), cls: 'open' },
   };
 
-  if (error) return <><h2>{L('תעודות כשרות', 'Kosher certificates')}</h2><p className="warnbox">{error}</p></>;
   if (rows === null) {
     return (
       <>
@@ -47,7 +61,7 @@ export default function CertificatesPanel({ sb }: { sb: SupabaseClient }) {
       </>
     );
   }
-  if (rows === undefined) return <><h2>{L('תעודות כשרות', 'Kosher certificates')}</h2><div className="skeleton" /><div className="skeleton" /></>;
+  if (rows === undefined) return <><h2>{L('תעודות כשרות', 'Kosher certificates')}</h2>{error ? <p className="warnbox">{error}</p> : <><div className="skeleton" /><div className="skeleton" /></>}</>;
 
   const q = typed.trim().toLowerCase();
   const searched = q ? rows.filter((c) => `${c.placeName} ${c.address ?? ''} ${c.body}`.toLowerCase().includes(q)) : rows;
@@ -67,6 +81,8 @@ export default function CertificatesPanel({ sb }: { sb: SupabaseClient }) {
           ))}
         </div>
       </div>
+      {error && <p className="warnbox" role="alert">{error}</p>}
+      {done && <p className="cert-done" role="status">✓ {done}</p>}
       {shown.length === 0 && <p className="muted">{L('אין כאן כלום.', 'Nothing here.')}</p>}
       {shown.map((c) => {
         const st = state(c);
@@ -94,7 +110,22 @@ export default function CertificatesPanel({ sb }: { sb: SupabaseClient }) {
                 {c.byId ? <> {L('על ידי', 'by')} <Link href={`/u/${c.byId}`}>{c.by || L('משתמש/ת', 'a user')}</Link></> : <> · {L('לא ידוע מי העלה', 'uploader unknown')}</>}
                 {c.confidence != null && <> · {L(`קריאה אוטומטית ${Math.round(c.confidence * 100)}%`, `auto-read ${Math.round(c.confidence * 100)}%`)}</>}
               </small>
-              <div className="acts"><GoogleLink name={c.placeName} address={c.address} /></div>
+              <div className="acts">
+                <GoogleLink name={c.placeName} address={c.address} />
+                <button type="button" className="chip-act danger" onClick={() => setSure({ id: c.claimId, alsoInfo: false })}>{L('🗑️ מחיקת התעודה', '🗑️ Delete certificate')}</button>
+                <button type="button" className="chip-act danger" onClick={() => setSure({ id: c.claimId, alsoInfo: true })}>{L('🚫 מחיקת התעודה והכשרות', '🚫 Delete certificate and kosher info')}</button>
+              </div>
+              {sure?.id === c.claimId && (
+                <div className="cert-sure" role="alertdialog" aria-label={L('אישור מחיקה', 'Confirm delete')}>
+                  <p>{sure.alsoInfo
+                    ? L(`למחוק את התעודה וגם להסיר את סימון הכשרות של ${c.placeName}? המקום לא יופיע יותר בסינון "כשר". אי אפשר לבטל, אבל זה יישאר בהיסטוריה.`, `Delete the certificate and also remove the kosher label of ${c.placeName}? It will no longer show under "Kosher". This cannot be undone, but stays in the history.`)
+                    : L(`למחוק את התעודה של ${c.placeName}? סימון הכשרות יישאר, בלי תעודה. אי אפשר לבטל, אבל זה יישאר בהיסטוריה.`, `Delete the certificate of ${c.placeName}? The kosher label stays, without a certificate. This cannot be undone, but stays in the history.`)}</p>
+                  <div className="acts">
+                    <button type="button" className="btn small danger" disabled={busy} onClick={() => remove(c, sure.alsoInfo)}>{busy ? L('מוחק…', 'Deleting…') : L('כן, למחוק', 'Yes, delete')}</button>
+                    <button type="button" className="btn small ghost" disabled={busy} onClick={() => setSure(null)}>{L('ביטול', 'Cancel')}</button>
+                  </div>
+                </div>
+              )}
               {open === c.claimId && (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img className="cert-big" src={certificateUrl(sb, c.imagePath)} alt={L(`תעודת הכשרות של ${c.placeName}`, `Kosher certificate of ${c.placeName}`)} />

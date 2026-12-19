@@ -133,6 +133,20 @@ export default function TrustPanel({ sb, onOpenPending }: { sb: SupabaseClient; 
   const [view, setView] = useState<{ id: TrustView | null; label: string; card: number } | null>(null);
   const cardRef = useRef(-1);
   const listTop = useRef<HTMLDivElement>(null);
+  // removing one detail from the site: which one is asking "are you sure?"
+  const [sure, setSure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actError, setActError] = useState('');
+  const removeInfo = async (c: ClaimHistoryItem) => {
+    setBusy(true);
+    setActError('');
+    try {
+      await moderateClaim(sb, c.id, false);
+      setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === c.id ? { ...x, status: 'rejected', how: 'admin' } : x)) } : d));
+      setSure(null);
+    } catch (e) { setActError(friendly(e, L.lang)); }
+    setBusy(false);
+  };
   const setStatus = (v: string | null) => { setView(null); setStatusRaw(v); };
   const setSource = (v: 'community' | 'imported' | null) => { setView(null); setSourceRaw(v); };
   /** Opens the details behind one number: a list of exactly what was counted. */
@@ -257,6 +271,21 @@ export default function TrustPanel({ sb, onOpenPending }: { sb: SupabaseClient; 
                       {c.proposedBy ? L(`הוסיף/ה ${c.proposedBy}`, `Added by ${c.proposedBy}`) : L('נוסף אוטומטית', 'Added automatically')} · {when(c.proposedAt, L)}
                       {c.lastConfirmedAt && c.lastConfirmedAt !== c.verifiedAt && <> · {L('אושר שוב לאחרונה', 'Last reconfirmed')} {when(c.lastConfirmedAt, L)}</>}
                     </div>
+                    {c.status !== 'rejected' && c.status !== 'superseded' && (
+                      <div className="acts trust-acts">
+                        <button type="button" className="chip-act danger" onClick={() => setSure(c.id)}>{L('🚫 הסרת המידע מהאתר', '🚫 Remove this info from the site')}</button>
+                      </div>
+                    )}
+                    {sure === c.id && (
+                      <div className="cert-sure" role="alertdialog" aria-label={L('אישור הסרה', 'Confirm removal')}>
+                        <p>{L(`להסיר את "${what(c.need, c.level, L)}" מ${c.placeName}? הוא יסומן כנדחה ולא יופיע יותר באתר, ויישאר כאן בהיסטוריה.`, `Remove "${what(c.need, c.level, L)}" from ${c.placeName}? It will be marked rejected and no longer show on the site, and it stays here in the history.`)}{c.certificate && L(' התעודה שלו תישאר שמורה בלשונית "תעודות כשרות", ושם אפשר למחוק גם אותה.', ' Its certificate stays in the "Kosher certificates" tab, where you can delete it too.')}</p>
+                        {actError && <p className="warnbox">{actError}</p>}
+                        <div className="acts">
+                          <button type="button" className="btn small danger" disabled={busy} onClick={() => removeInfo(c)}>{busy ? L('מסיר…', 'Removing…') : L('כן, להסיר', 'Yes, remove')}</button>
+                          <button type="button" className="btn small ghost" disabled={busy} onClick={() => setSure(null)}>{L('ביטול', 'Cancel')}</button>
+                        </div>
+                      </div>
+                    )}
                     {(c.votes.length > 0 || c.events.length > 0) && (
                       <details className="trust-details">
                         <summary>{L('כל הפרטים', 'All the details')}</summary>
