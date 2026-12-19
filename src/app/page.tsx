@@ -26,7 +26,7 @@ export default async function Home() {
           </div>
           <div className="hero-inner">
             <div className="hero-logo"><Logo size={132} /></div>
-            <p className="hero-brand" style={{ fontFamily: 'var(--f-display)', fontWeight: 700, fontSize: '1.6rem', margin: '0 0 .25rem' }}>Okeat</p>
+            <p className="hero-brand" style={{ fontFamily: 'var(--f-display)', fontWeight: 700, fontSize: 'clamp(1.875rem, 5vw, 3rem)', lineHeight: 1.1, margin: '0 0 .5rem' }}>Okeat</p>
             <h1>{L('מוצאים איפה לאכול, ', 'Find where to eat, ')}<span className="nowrap">{L('בלי לנחש', 'without guessing')}</span></h1>
             <p className="lead">{L('מפה של מקומות כשרים, טבעוניים, צמחוניים וללא גלוטן, עם חותמת שמראה מה אנשים כמוכם כבר אישרו.', 'A map of kosher, vegan, vegetarian and gluten-free places, with a seal that shows what people like you have already confirmed.')}</p>
             <div className="cta-row">

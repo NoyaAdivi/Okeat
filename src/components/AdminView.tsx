@@ -33,6 +33,7 @@ import LimitsPanel from './LimitsPanel';
 import LogPanel from './LogPanel';
 import PlacesPanel from './PlacesPanel';
 import AdminPlaceTools from './AdminPlaceTools';
+import { OwnerHistory, PhotoHistory } from './AdminHistory';
 
 type TabId = 'inbox' | 'home' | 'insights' | 'community' | 'trust' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
 type GroupId = 'inbox' | 'data' | 'content' | 'people';
@@ -72,6 +73,8 @@ export default function AdminView() {
   // admins: the full list, also what they already voted on (undefined: not loaded, null: before migration 0060)
   const [adminPending, setAdminPending] = useState<AdminPendingClaim[] | null | undefined>(undefined);
   const router = useRouter();
+  // bumps after every approve / remove, so the history lists show the new line at once
+  const [historyTick, setHistoryTick] = useState(0);
 
   const opened = useRef(false);
   const counted = useRef(false);
@@ -97,7 +100,7 @@ export default function AdminView() {
   }, [sb, lang]);
   useEffect(() => { if (ready && user && !user.is_anonymous) load(); }, [ready, user, load]);
 
-  const act = (fn: () => Promise<void>) => fn().then(() => { opened.current = true; load(); }).catch((e) => setError(friendly(e, lang)));
+  const act = (fn: () => Promise<void>) => fn().then(() => { opened.current = true; load(); setHistoryTick((n) => n + 1); }).catch((e) => setError(friendly(e, lang)));
 
   const reports = (q?.reported.length ?? 0) + (q?.claims.length ?? 0) + badReviews.length + suggestions.length;
   const owners = q?.owners.length ?? 0;
@@ -130,6 +133,14 @@ export default function AdminView() {
     if (g) lastTab.current[g.id] = t;
     setTab(t);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  // A tab that is half hidden at the edge of the row slides fully into view when clicked (only the row moves, not the page)
+  const showWhole = (tabEl: HTMLElement) => {
+    const row = tabEl.parentElement;
+    if (!row) return;
+    const t = tabEl.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollBy({ left: t.left - r.left - 12, behavior: 'smooth' });
+    else if (t.right > r.right) row.scrollBy({ left: t.right - r.right + 12, behavior: 'smooth' });
   };
   const groupCount = (g: (typeof groups)[number]) => (g.id === 'inbox' ? 0 : g.tabs.reduce((n, t) => n + TAB[t].count, 0));
 
@@ -180,7 +191,7 @@ export default function AdminView() {
                 {group.tabs.map((id) => {
                   const t = TAB[id];
                   return (
-                    <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="admin-panel" className={`admin-tab ${t.cls}`} onClick={() => openTab(id)}>
+                    <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="admin-panel" className={`admin-tab ${t.cls}`} onClick={(e) => { showWhole(e.currentTarget); openTab(id); }}>
                       <span aria-hidden="true">{t.emoji}</span>
                       <span className="admin-tab-name">{t.label}</span>
                       {t.count > 0 && <span className="admin-count">{t.count.toLocaleString()}</span>}
@@ -256,6 +267,7 @@ export default function AdminView() {
                 </div>
               </div>
             ))}
+            <PhotoHistory sb={sb} refresh={historyTick} />
 
             </>)}
             {tab === 'reports' && (<>
@@ -298,6 +310,8 @@ export default function AdminView() {
                 </div>
               </div>
             ))}
+            <h3>{L('היסטוריית הצעות סיווג', 'Type suggestion history')}</h3>
+            <AdminFeed key={`suggestions-${historyTick}`} sb={sb} kind="suggestion" canDelete={false} canHandle={false} />
 
             <h2>{L('מקומות שדווחו', 'Reported places')} ({q.reported.length})</h2>
             {q.reported.length === 0 && <p className="muted">{L('אין כרגע.', 'Nothing right now.')}</p>}
@@ -355,6 +369,7 @@ export default function AdminView() {
                 </div>
               </div>
             ))}
+            {admin && <OwnerHistory sb={sb} refresh={historyTick} />}
 
             </>)}
             {tab === 'errors' && (<>

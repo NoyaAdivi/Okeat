@@ -2521,3 +2521,16 @@ pre{max-width:100%;overflow-x:auto}
 .to-top:active { background: var(--scroll-thumb-active); }
 :root[data-theme="dark"] .to-top { color: #F4ECFA; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .to-top { color: #F4ECFA; } }
+
+/* Admin: the row of tabs under each area shows a real (pastel) scrollbar, so it is clear there are more tabs */
+.admin-page .admin-subtabs { scrollbar-width: auto; padding-bottom: 10px; }
+.scroll-row:has(> .admin-subtabs) > .scroll-line { display: none; }
+
+/* Admin: history lists (photos, business owners) */
+.admin-history { margin-top: 8px; }
+.admin-page .admin-row.history-row { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.history-thumb { flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; background: var(--surface-2); }
+span.history-thumb { display: grid; place-items: center; font-size: 1.375rem; }
+.history-body { display: grid; gap: 3px; min-width: 0; }
+.history-body p { margin: 0; }
+.history-body small { overflow-wrap: anywhere; }

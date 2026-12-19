@@ -1111,3 +1111,27 @@ export async function fetchClaimHistory(sb: SupabaseClient, opts: { search?: str
   });
   return error ? null : (data as ClaimHistory);
 }
+
+// ---------- admin history: photos and business owners (migration 0063) ----------
+export interface PhotoHistoryRow {
+  id: string; place_id: string | null; place_name: string | null; user_id: string | null; user_name: string | null;
+  path: string | null; status: 'pending' | 'approved' | 'removed'; uploaded_at: string | null; decided_at: string | null; decided_by: string | null;
+}
+export interface OwnerHistoryRow {
+  id: string; place_id: string; place_name: string | null; user_id: string; user_name: string | null; code: string;
+  proof_url: string | null; note: string | null; status: 'pending' | 'approved' | 'rejected'; created_at: string; decided_at: string | null; decided_by: string | null;
+}
+
+/** null: the database does not have migration 0063 yet. */
+export async function fetchPhotoHistory(sb: SupabaseClient): Promise<PhotoHistoryRow[] | null> {
+  const { data, error } = await sb.rpc('admin_photo_history');
+  if (error) { if (/admin_photo_history|function/i.test(error.message)) return null; throw error; }
+  return (data ?? []) as PhotoHistoryRow[];
+}
+
+/** null: the database does not have migration 0063 yet. */
+export async function fetchOwnerHistory(sb: SupabaseClient): Promise<OwnerHistoryRow[] | null> {
+  const { data, error } = await sb.rpc('admin_owner_history');
+  if (error) { if (/admin_owner_history|function/i.test(error.message)) return null; throw error; }
+  return (data ?? []) as OwnerHistoryRow[];
+}
