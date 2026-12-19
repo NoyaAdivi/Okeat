@@ -39,7 +39,7 @@ async function fetchSoon(url: string, signal: AbortSignal, ms = 2500): Promise<R
  * instead of every search waiting on it again.
  */
 let photonDownUntil = 0;
-async function photonGet(url: string, signal: AbortSignal, ms = 2500): Promise<Response> {
+async function photonGet(url: string, signal: AbortSignal, ms = 1800): Promise<Response> {
   if (Date.now() < photonDownUntil) throw new Error('photon resting');
   try {
     const res = await fetchSoon(url, signal, ms);
@@ -88,7 +88,8 @@ async function photon(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortS
 async function mapbox(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
   const url = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}&country=il&language=${lang}&limit=6`
     + `&proximity=${near.lng.toFixed(4)},${near.lat.toFixed(4)}&types=address,street,neighborhood,locality,place&access_token=${MAPBOX_TOKEN}`;
-  const json = await (await fetch(url, { signal })).json();
+  // never more than a few seconds, so a slow answer doesn't hold up the search
+  const json = await (await fetchSoon(url, signal, 4000)).json();
   return (json.features ?? []).map((f: { properties: { name?: string; place_formatted?: string; full_address?: string }; geometry: { coordinates: [number, number] } }) => ({
     name: f.properties.name ?? q,
     detail: f.properties.place_formatted ?? f.properties.full_address ?? '',

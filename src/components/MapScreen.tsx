@@ -861,12 +861,15 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   });
   /** Like findSpotsFor, and when nothing fits, the same text as if typed with the keyboard on the other language. */
   const findSpots = async (text: string, signal: AbortSignal): Promise<{ spots: Spot[]; exact: boolean }> => {
-    const found = await findSpotsFor(text, signal);
-    // a sure match for the text as typed wins; otherwise the text as meant on the other keyboard is tried too
-    if (found.exact || found.spots.some((x) => x.sure)) return found;
     const meant = switchKeyboard(text);
-    if (!meant) return found;
-    const other = await findSpotsFor(meant, signal).catch(() => ({ spots: [] as Spot[], exact: false }));
+    if (!meant) return findSpotsFor(text, signal);
+    // both at once, so the wrong keyboard costs no extra wait; the text as typed only from the local list of towns
+    const [found, other] = await Promise.all([
+      findSpotsFor(text, signal, true),
+      findSpotsFor(meant, signal).catch(() => ({ spots: [] as Spot[], exact: false })),
+    ]);
+    // a sure match for the text as typed wins
+    if (found.exact || found.spots.some((x) => x.sure)) return found;
     if (found.spots.length && !other.spots.length) return found;
     return {
       exact: false,
@@ -876,10 +879,15 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
       ],
     };
   };
-  const findSpotsFor = async (text: string, signal: AbortSignal): Promise<{ spots: Spot[]; exact: boolean }> => {
+  /** `local`: only the list of towns, no map service (for text that is probably on the wrong keyboard). */
+  const findSpotsFor = async (text: string, signal: AbortSignal, local = false): Promise<{ spots: Spot[]; exact: boolean }> => {
     const none = { spots: [], exact: false };
     const parsed = parseSearch(text);
     if (parsed.needs.length || parsed.openNow) return none;
+    if (local) {
+      const towns = await matchTowns(text, 4).catch(() => [] as TownMatch[]);
+      return { spots: towns.filter((t) => t.kind === 'exact' && t.checked && t.point).map((t) => townToSpot(text, t)), exact: towns[0]?.kind === 'exact' && !!towns[0].checked };
+    }
     if (looksLikeAddress(text)) {
       const hits = await searchPlaces(text, me ?? searchCenter, lang, signal);
       if (!hits.length) return none;
@@ -934,6 +942,9 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     const text = debouncedQuery.trim();
     setSpots([]);
     if (text.length < 2) return;
+    // the wrong keyboard is offered at once; places on the map join it when they are found
+    const meant = switchKeyboard(text);
+    if (meant) setSpots([{ q: text, name: meant, retype: meant, point: searchCenter, zoom: 0, city: false, keyboard: true }]);
     const ctrl = new AbortController();
     findSpots(text, ctrl.signal).then((found) => {
       if (!found.spots.length || ctrl.signal.aborted) return;
