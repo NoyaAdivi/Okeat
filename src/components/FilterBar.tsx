@@ -33,6 +33,10 @@ export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisin
   const [open, setOpen] = useState(hidden > 0);
   // the quick row holds the common kinds; "more kinds" opens all of them, in groups
   const [allFoods, setAllFoods] = useState(cuisine.some((c) => !CUISINE_FILTERS.includes(c)));
+  // the full list shows one group at a time, so the panel stays short
+  const foodGroups = CUISINE_GROUPS.filter((g) => g.items.some((c) => !CUISINE_FILTERS.includes(c)));
+  const [foodTab, setFoodTab] = useState(() => (foodGroups.find((g) => g.items.some((c) => cuisine.includes(c) && !CUISINE_FILTERS.includes(c))) ?? foodGroups[0]).id);
+  const curGroup = foodGroups.find((g) => g.id === foodTab) ?? foodGroups[0];
   const foodChip = (c: string) => (
     <button key={c} type="button" aria-pressed={cuisine.includes(c)} className="cuisine" onClick={() => onCuisine(cuisine.includes(c) ? cuisine.filter((x) => x !== c) : [...cuisine, c])}>
       <span className="ce" aria-hidden="true">{CUISINES[c].emoji}</span>
@@ -72,12 +76,19 @@ export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisin
       </div>
       {allFoods && (
         <div className="food-groups">
-          {CUISINE_GROUPS.map((g) => (
-            <div key={g.id} className="food-group">
-              <p className="food-group-title">{lang === 'en' ? g.en : g.label}</p>
-              <div className="cuisines">{g.items.filter((c) => !CUISINE_FILTERS.includes(c)).map(foodChip)}</div>
-            </div>
-          )).filter((_, i) => CUISINE_GROUPS[i].items.some((c) => !CUISINE_FILTERS.includes(c)))}
+          <div className="food-tabs" role="tablist" aria-label={L('קבוצות של סוגי אוכל', 'Food groups')}>
+            {foodGroups.map((g) => {
+              const n = g.items.filter((c) => cuisine.includes(c) && !CUISINE_FILTERS.includes(c)).length;
+              return (
+                <button key={g.id} type="button" role="tab" aria-selected={g.id === curGroup.id} onClick={() => setFoodTab(g.id)}>
+                  {lang === 'en' ? g.en : g.label}{n > 0 && <b>{n}</b>}
+                </button>
+              );
+            })}
+          </div>
+          <div key={curGroup.id} className="food-group" role="tabpanel">
+            <div className="cuisines">{curGroup.items.filter((c) => !CUISINE_FILTERS.includes(c)).map(foodChip)}</div>
+          </div>
         </div>
       )}
           <div className="chips">
