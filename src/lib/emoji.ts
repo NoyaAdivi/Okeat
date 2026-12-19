@@ -34,4 +34,6 @@ export const NEED_EMOJI: Record<Need, string> = {
   nut_free: '🌰',
   sesame_free: '🫓',
   soy_free: '🫘',
+  kids: '🧒',
+  pregnancy: '🤰',
 };

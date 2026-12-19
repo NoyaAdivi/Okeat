@@ -3,13 +3,18 @@ import { levelInfo, type Claim, type MapPoint, type Need, type Place } from './t
 export const MAIN_NEEDS: Need[] = ['kosher', 'vegan', 'vegetarian', 'gluten_free'];
 /** The allergies, behind their own button in the filters. */
 export const EXTRA_NEEDS: Need[] = ['dairy_free', 'egg_free', 'peanut_free', 'nut_free', 'sesame_free', 'soy_free'];
-export const NEED_ORDER: Need[] = [...MAIN_NEEDS, ...EXTRA_NEEDS];
+/** Kids and pregnancy, behind their own button; shown once enough places have them. */
+export const FAMILY_NEEDS: Need[] = ['kids', 'pregnancy'];
+/** How many confirmed places across the country before the family filters appear. */
+export const FAMILY_MIN = 10;
+export const NEED_ORDER: Need[] = [...MAIN_NEEDS, ...EXTRA_NEEDS, ...FAMILY_NEEDS];
 /** Needs with the two levels some dishes / the whole place, sent to the database as p_extra. */
-export const TWO_LEVEL_NEEDS: Need[] = ['vegetarian', ...EXTRA_NEEDS];
+export const TWO_LEVEL_NEEDS: Need[] = ['vegetarian', ...EXTRA_NEEDS, ...FAMILY_NEEDS];
 /** colour class: k / v / g for the main needs (h is vegetarian's own lime), e (pastel lilac) for allergies */
-export const NEED_CLASS: Record<Need, 'k' | 'v' | 'h' | 'g' | 'e'> = {
+export const NEED_CLASS: Record<Need, 'k' | 'v' | 'h' | 'g' | 'e' | 'f'> = {
   kosher: 'k', vegan: 'v', gluten_free: 'g',
   vegetarian: 'h', dairy_free: 'e', egg_free: 'e', peanut_free: 'e', nut_free: 'e', sesame_free: 'e', soy_free: 'e',
+  kids: 'f', pregnancy: 'f',
 };
 export const isMainNeed = (n: Need) => MAIN_NEEDS.includes(n);
 

@@ -2468,3 +2468,12 @@ pre{max-width:100%;overflow-x:auto}
 .filters-more .food-groups .food-group { padding: 8px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .filters-more .chips, .filters-more .extra-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .filters-more .allergy-note { margin: 0; font-size: 0.75rem; }
+
+/* Kids and pregnancy: a soft sky blue of their own */
+:root { --family: #4F86C0; --family-soft: #E1EDFA; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --family: #9CC3EE; --family-soft: #22344A; } }
+:root[data-theme="dark"] { --family: #9CC3EE; --family-soft: #22344A; }
+.f { --c: var(--family); --cs: var(--family-soft); }
+.chip.fam { --c: var(--family); --cs: var(--family-soft); background: var(--family-soft); padding-inline-start: 12px; }
+.chip.fam .count { margin-inline-start: 4px; }
+.filters-more .chips .chip.fam { display: inline-flex; }

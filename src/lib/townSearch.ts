@@ -264,3 +264,59 @@ export function closeName(typed: string, found: string): boolean {
   if (!allowed) return sound(a) === sound(b) && pa.length >= 4;
   return editDistance(pa, pb) <= allowed || editDistance(sound(a), sound(b)) <= allowed - 1;
 }
+
+// ---------- typed with the keyboard in the wrong language ----------
+const EN_TO_HE: Record<string, string> = {
+  q: '/', w: "'", e: 'ק', r: 'ר', t: 'א', y: 'ט', u: 'ו', i: 'ן', o: 'ם', p: 'פ',
+  a: 'ש', s: 'ד', d: 'ג', f: 'כ', g: 'ע', h: 'י', j: 'ח', k: 'ל', l: 'ך', ';': 'ף', "'": ',',
+  z: 'ז', x: 'ס', c: 'ב', v: 'ה', b: 'נ', n: 'מ', m: 'צ', ',': 'ת', '.': 'ץ', '/': '.',
+};
+const HE_TO_EN: Record<string, string> = Object.fromEntries(
+  Object.entries(EN_TO_HE).filter(([, he]) => /[\u05D0-\u05EA]/.test(he)).map(([en, he]) => [he, en]),
+);
+
+/** A Hebrew text with final letters only at the end of words, as a person would type it. */
+const looksHebrew = (s: string) => /[\u05D0-\u05EA]{2}/.test(s) && !/[ךםןףץ](?=[\u05D0-\u05EA])/.test(s) && !/[a-z]/i.test(s);
+
+/**
+ * The text as it was meant, when the keyboard was on the wrong language:
+ * "jukui" → "חולון", "vnkthv jukui" → "המלאכה חולון", "שרםצש" → "aroma". Null when it reads fine as it is.
+ */
+export function switchKeyboard(text: string): string | null {
+  const t = text.trim();
+  if (t.length < 2) return null;
+  // English letters only (and the keys that are Hebrew letters): typed on an English keyboard
+  if (/^[a-z;,.'/\s\d-]+$/i.test(t) && /[a-z]/i.test(t)) {
+    const he = t.toLowerCase().replace(/[a-z;,.'/]/g, (c) => EN_TO_HE[c] ?? c).replace(/\s+/g, ' ');
+    return looksHebrew(he) ? he : null;
+  }
+  // Hebrew that cannot be a Hebrew word (a final letter in the middle, like "שרםצש"): typed on a Hebrew keyboard
+  if (/^[\u05D0-\u05EA\s\d-]+$/.test(t) && /[ךםןףץ](?=[\u05D0-\u05EA])/.test(t)) {
+    const en = t.replace(/[\u05D0-\u05EA]/g, (c) => HE_TO_EN[c] ?? c);
+    return /^[a-z;,.'/\s\d-]+$/.test(en) && /[aeiouy]/.test(en) ? en.replace(/[;,.'/]/g, '') : null;
+  }
+  return null;
+}
+
+// ---------- a street and a town, without a house number ----------
+/**
+ * "המלאכה חולון" → { street: "המלאכה", town: "חולון" }: the last words are a town (a typo is fine) and
+ * something comes before them. Null when the text does not end with a town.
+ */
+export async function splitStreetTown(text: string): Promise<{ street: string; town: string; match: TownMatch } | null> {
+  const base = withoutSettlementWords(fixFinalLetters(text.trim()));
+  if (/\d/.test(base)) return null;
+  const comma = base.lastIndexOf(',');
+  const tries: [string, string][] = [];
+  if (comma > 0) tries.push([base.slice(0, comma), base.slice(comma + 1)]);
+  const words = base.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+  for (let k = Math.min(3, words.length - 1); k >= 1; k--) tries.push([words.slice(0, -k).join(' '), words.slice(-k).join(' ')]);
+  for (const [head, tail] of tries) {
+    const street = head.trim();
+    if (street.length < 2 || !tail.trim()) continue;
+    const match = await bestTown(tail);
+    if (!match) continue;
+    return { street, town: /[a-z]/i.test(match.alias) ? match.he : match.alias, match };
+  }
+  return null;
+}

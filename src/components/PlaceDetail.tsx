@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { levelInfo, levelNote, levelText, needLabel, needLetter, placeTypeLabel, type Claim, type Need, type Place } from '@/lib/types';
 import { useL } from './LangProvider';
-import { EXTRA_NEEDS, MAIN_NEEDS, NEED_CLASS, NEED_ORDER, isImported, isWeakKosher, pendingClaims, verifiedClaim } from '@/lib/claims';
+import { EXTRA_NEEDS, FAMILY_NEEDS, MAIN_NEEDS, NEED_CLASS, NEED_ORDER, isImported, isWeakKosher, pendingClaims, verifiedClaim } from '@/lib/claims';
 import { openStatus } from '@/lib/hours';
 import { ago, formatDate } from '@/lib/geo';
 import { expiresSoon, isStale } from '@/lib/checks';
@@ -103,7 +103,8 @@ export default function PlaceDetail({
   const known = (n: Need) => place.claims.some((c) => c.need === n && (c.status === 'verified' || c.status === 'pending'));
   const canAddMain = MAIN_NEEDS.filter((n) => !known(n));
   const canAddExtra = EXTRA_NEEDS.filter((n) => !known(n));
-  const canAdd = [...canAddMain, ...canAddExtra];
+  const canAddFamily = FAMILY_NEEDS.filter((n) => !known(n));
+  const canAdd = [...canAddMain, ...canAddExtra, ...canAddFamily];
 
   return (
     <div className="detail" ref={root}>
@@ -293,6 +294,18 @@ export default function PlaceDetail({
                 {canAddExtra.map((n) => (
                   <button key={n} type="button" className={`info-chip ${NEED_CLASS[n]}`} onClick={() => onAddInfo(n)}>
                     <span aria-hidden="true">{NEED_EMOJI[n]}</span> {needLabel(n, lang)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {canAddFamily.length > 0 && (
+            <div className="more-info">
+              <p className="more-info-title">{L('ילדים והריון', 'Kids and pregnancy')}</p>
+              <div className="add-info-row">
+                {canAddFamily.map((n) => (
+                  <button key={n} type="button" className={`info-chip ${NEED_CLASS[n]}`} onClick={() => onAddInfo(n)}>
+                    <span aria-hidden="true">{NEED_EMOJI[n]}</span> {n === 'kids' ? L('מנות לילדים', "Kids' dishes") : L('מבושל היטב', 'Well-cooked')}
                   </button>
                 ))}
               </div>

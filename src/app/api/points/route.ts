@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 const PAGE = 1000;
-const EXTRA = new Set(['vegetarian', 'dairy_free', 'egg_free', 'peanut_free', 'nut_free', 'sesame_free', 'soy_free']);
+const EXTRA = new Set(['vegetarian', 'dairy_free', 'egg_free', 'peanut_free', 'nut_free', 'sesame_free', 'soy_free', 'kids', 'pregnancy']);
 const PARALLEL = 5;
 
 const level = (v: string | null) => {

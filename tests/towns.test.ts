@@ -71,3 +71,25 @@ test('a street or area name with a typo still fits', () => {
   assert.equal(closeName('הרצל', 'הרצוג 5'), false);
   assert.equal(closeName('פיצה', 'פיצריה'), false);
 });
+
+test('text typed with the keyboard in the wrong language is read as meant', async () => {
+  const { switchKeyboard } = await import('../src/lib/townSearch.ts');
+  assert.equal(switchKeyboard('jukui'), 'חולון');
+  assert.equal(switchKeyboard('vnktfv jukui'), 'המלאכה חולון');
+  assert.equal(switchKeyboard('ctr acg'), 'באר שבע');
+  assert.equal(switchKeyboard('שרםצש'), 'aroma');
+  // real words in either language are left alone
+  assert.equal(switchKeyboard('pizza'), null);
+  assert.equal(switchKeyboard('is'), null);
+  assert.equal(switchKeyboard('חולון'), null);
+  assert.equal(switchKeyboard('פיצה'), null);
+});
+
+test('a street and a town without a house number are told apart', async () => {
+  const { splitStreetTown } = await import('../src/lib/townSearch.ts');
+  assert.deepEqual(Object.values((await splitStreetTown('המלאכה חולון'))!).slice(0, 2), ['המלאכה', 'חולון']);
+  assert.deepEqual(Object.values((await splitStreetTown('רחוב הרצל, ראשון לציון'))!).slice(0, 2), ['רחוב הרצל', 'ראשון לציון']);
+  assert.deepEqual(Object.values((await splitStreetTown('דיזנגוף תל אבב'))!).slice(0, 2), ['דיזנגוף', 'תל אביב']);
+  assert.equal(await splitStreetTown('חולון'), null);
+  assert.equal(await splitStreetTown('הרצל 5 חולון'), null);
+});

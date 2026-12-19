@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { cachedMapPoints, certificateUrl, clearPointsCache, fetchAllPlacesFallback, fetchMapPoints, fetchProfile, fixPlaceLocation, fetchMyVotes, fetchNearby, fetchPlace, fetchQueue, moderateClaim, vote } from '@/lib/places';
-import { NEED_ORDER, placeToPoint, withoutPending } from '@/lib/claims';
+import { FAMILY_MIN, FAMILY_NEEDS, NEED_ORDER, placeToPoint, withoutPending } from '@/lib/claims';
 import { matchesAnyCuisine } from '@/lib/cuisine';
 import { FILTER_OPTIONS } from '@/lib/filters';
 import type { MapPoint, Need, NeedFilter, PendingClaim, Place } from '@/lib/types';
@@ -37,7 +37,7 @@ import PlaceCommunity from './PlaceCommunity';
 import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
 import { findAreas, findCity, searchPlaces, townSpot } from '@/lib/geocode';
-import { matchTowns, preloadTowns, stripSettlementWord, type TownMatch } from '@/lib/townSearch';
+import { closeName, matchTowns, preloadTowns, splitStreetTown, stripSettlementWord, switchKeyboard, type TownMatch } from '@/lib/townSearch';
 import { logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
 import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
 import DisplayToggles from './DisplayToggles';
@@ -328,6 +328,14 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   // 3b. Every matching place in the country, for the clustered map.
   // null = not available (e.g. migration 0004 not run yet): fall back to the nearby list
   const [points, setPoints] = useState<MapPoint[] | null>(null);
+  // The kids / pregnancy filters appear once enough places across the country are confirmed for them.
+  // Remembered as the highest count seen, so turning a filter on never makes the button vanish.
+  const [familyReady, setFamilyReady] = useState(false);
+  useEffect(() => {
+    if (familyReady || !points) return;
+    const n = points.filter((p) => p.seals.some((s) => FAMILY_NEEDS.includes(s.need) && !s.imported)).length;
+    if (n >= FAMILY_MIN) setFamilyReady(true);
+  }, [points, familyReady]);
   useEffect(() => {
     let cancelled = false;
     const ctrl = new AbortController();
@@ -775,6 +783,10 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     guess?: boolean;
     /** surely what was typed, so Enter goes there even when places to eat fit the text too */
     sure?: boolean;
+    /** the keyboard was on the wrong language: picking this types the text as meant instead of moving the map */
+    retype?: string;
+    /** found from the text as meant on the other keyboard; shown only when the text finds no places to eat */
+    keyboard?: boolean;
     /** the spot still has to be asked for from the map service */
     town?: TownMatch;
   };
@@ -837,7 +849,33 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     town: t,
   });
   /** Addresses and towns in the text, best first, and whether the first is surely what was meant. Never a restaurant name: those stay a search. */
+  const addressSpot = (text: string, hit: { name: string; detail: string; point: LatLng }): Spot => ({
+    q: text,
+    name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '),
+    detail: hit.detail.split(' · ')[1],
+    point: hit.point,
+    zoom: 16.5,
+    city: false,
+    sure: true,
+  });
+  /** Like findSpotsFor, and when nothing fits, the same text as if typed with the keyboard on the other language. */
   const findSpots = async (text: string, signal: AbortSignal): Promise<{ spots: Spot[]; exact: boolean }> => {
+    const found = await findSpotsFor(text, signal);
+    // a sure match for the text as typed wins; otherwise the text as meant on the other keyboard is tried too
+    if (found.exact || found.spots.some((x) => x.sure)) return found;
+    const meant = switchKeyboard(text);
+    if (!meant) return found;
+    const other = await findSpotsFor(meant, signal).catch(() => ({ spots: [] as Spot[], exact: false }));
+    if (found.spots.length && !other.spots.length) return found;
+    return {
+      exact: false,
+      spots: [
+        { q: text, name: meant, retype: meant, point: searchCenter, zoom: 0, city: false, keyboard: true },
+        ...other.spots.slice(0, 3).map((x) => ({ ...x, q: text, guess: false, sure: false, keyboard: true })),
+      ],
+    };
+  };
+  const findSpotsFor = async (text: string, signal: AbortSignal): Promise<{ spots: Spot[]; exact: boolean }> => {
     const none = { spots: [], exact: false };
     const parsed = parseSearch(text);
     if (parsed.needs.length || parsed.openNow) return none;
@@ -849,18 +887,22 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
       const exact = !!num && new RegExp(`(^|\\D)${num}(\\D|$)`).test(hits[0].name);
       return {
         exact,
-        spots: hits.slice(0, 4).map((hit) => ({
-          q: text,
-          name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '),
-          detail: hit.detail.split(' · ')[1],
-          point: hit.point,
-          zoom: 16.5,
-          city: false,
-          sure: true,
-        })),
+        spots: hits.slice(0, 4).map((hit) => addressSpot(text, hit)),
       };
     }
     if (parsed.rest !== text && !parsed.city) return none; // a sentence, not the name of a city
+    // a street and a town without a house number ("המלאכה חולון"): the street first, then the town
+    const st = parsed.city ? null : await splitStreetTown(text).catch(() => null);
+    if (st) {
+      const hits = await searchPlaces(`${st.street} ${st.town}`, me ?? searchCenter, lang, signal).catch(() => []);
+      const onStreet = hits.filter((h) => h.name.includes(st.street) || closeName(st.street, h.name));
+      // in the town that was typed; the same street in other towns only when the town has none
+      const inTown = onStreet.filter((h) => closeName(st.town, h.detail.split(' · ')[0] ?? '') || h.detail.includes(st.town));
+      const streets = inTown.length ? inTown : onStreet;
+      if (streets.length) {
+        return { exact: false, spots: [...streets.slice(0, 3).map((h) => addressSpot(text, h)), townToSpot(text, st.match)] };
+      }
+    }
     const towns = await matchTowns(text, 4).catch(() => [] as TownMatch[]);
     const top = towns[0];
     if (top?.kind === 'exact') {
@@ -902,6 +944,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   const goTyped = async () => {
     const text = query.trim();
     if (cityHit && cityHit.q === text) {
+      if (cityHit.retype) { if (visible.length === 0) pickSpot(cityHit); return; }
       // a close or partial town name goes there too, unless the text also finds places to eat
       if (cityHit.sure || visible.length === 0) goTo(cityHit);
       return;
@@ -909,12 +952,25 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     if (text.length < 2) return;
     const found = await findSpots(text, new AbortController().signal).catch(() => null);
     if (!found?.spots.length) return;
-    if (found.exact || visible.length === 0) goTo(found.spots[0]);
+    if (found.spots[0].retype) setSpots(found.spots);
+    else if (found.exact || visible.length === 0) goTo(found.spots[0]);
     else setSpots(found.spots);
+  };
+  /** A suggestion picked: move the map there, or type the text as it was meant. */
+  const pickSpot = (spot: Spot) => {
+    if (spot.retype) {
+      setQuery(spot.retype);
+      setSpots([]);
+      document.getElementById('q')?.focus();
+      return;
+    }
+    goTo(spot);
   };
   // What shows under the search: suggestions for the text, or the recent picks while the empty box is in use.
   const showingRecent = !query.trim() && searchFocus && recent.length > 0 && !selected;
-  const options: Spot[] = showingRecent ? recent : spots.length > 0 && !selected && !parseSearch(query).city ? spots : [];
+  // what came from reading the text on the other keyboard shows only when the text itself finds no places to eat
+  const shownSpots = spots.filter((x) => !x.keyboard || (!loading && visible.length === 0));
+  const options: Spot[] = showingRecent ? recent : shownSpots.length > 0 && !selected && !parseSearch(query).city ? shownSpots : [];
   useEffect(() => { setActive(-1); }, [spots, showingRecent]);
   useEffect(() => {
     if (active >= 0) document.getElementById(`spot-option-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -1382,8 +1438,8 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   const pick = active >= 0 ? options[active] : undefined;
-                  e.currentTarget.blur();
-                  if (pick) goTo(pick);
+                  if (!pick?.retype) e.currentTarget.blur();
+                  if (pick) pickSpot(pick);
                   else if (smart) applySmart();
                   else goTyped();
                 }
@@ -1432,7 +1488,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
                 : options[0].guess && <p className="spot-guess">{L('האם התכוונת ל...', 'Did you mean...')}</p>}
               <div id="spot-options" className="spot-options" role="listbox" aria-label={showingRecent ? L('חיפושים אחרונים', 'Recent searches') : L('מקומות במפה שמתאימים לחיפוש', 'Places on the map that fit your search')}>
                 {options.map((spot, i) => {
-                  const far = spotDistance(spot);
+                  const far = spot.retype ? null : spotDistance(spot);
                   const name = <Highlight text={spot.name} typed={showingRecent ? '' : spot.q} />;
                   return (
                     <button
@@ -1444,12 +1500,14 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
                       className={`city-jump spot-item${i === active ? ' active' : ''}`}
                       style={{ animationDelay: `${i * 55}ms` }}
                       onMouseEnter={() => setActive(i)}
-                      onClick={() => goTo(spot)}
+                      onClick={() => pickSpot(spot)}
                     >
-                      <span aria-hidden="true">{showingRecent ? '🕘' : '📍'}</span>
+                      <span aria-hidden="true">{showingRecent ? '🕘' : spot.retype ? '⌨️' : '📍'}</span>
                       <span className="spot-text">
                         <span>{showingRecent
                           ? name
+                          : spot.retype
+                          ? (lang === 'en' ? <>Did you mean to type <b>{spot.retype}</b>?</> : <>התכוונת לכתוב <b>{spot.retype}</b>?</>)
                           : spot.city
                           ? (lang === 'en' ? <>Show {name} on the map</> : <>הצגת האזור של {name} במפה</>)
                           : (lang === 'en' ? <>Go to {name} on the map</> : <>מעבר ל{name} במפה</>)}</span>
@@ -1537,6 +1595,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
           ) : (
             <>
               <FilterBar
+                familyReady={familyReady}
                 filter={filter}
                 openNow={openNow}
                 // a filter turned on is counted (which one, not who), for the admin to see what people need

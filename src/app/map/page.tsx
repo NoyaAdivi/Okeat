@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import MapScreen from '@/components/MapScreen';
 import type { Need } from '@/lib/types';
+import { NEED_ORDER } from '@/lib/claims';
 import { CUISINES } from '@/lib/cuisine';
 import { getLang } from '@/lib/lang-server';
 
@@ -12,7 +13,7 @@ interface Props {
   searchParams: Promise<{ place?: string; auth_error?: string; need?: string; add?: string; q?: string; food?: string }>;
 }
 
-const NEEDS: Need[] = ['kosher', 'vegan', 'vegetarian', 'gluten_free'];
+const NEEDS: Need[] = NEED_ORDER;
 
 export default async function MapPage({ searchParams }: Props) {
   const { place, auth_error, need, add, q, food } = await searchParams;

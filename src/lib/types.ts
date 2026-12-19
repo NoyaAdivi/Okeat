@@ -5,7 +5,9 @@ import type { Lang } from './lang';
 export type MainNeed = 'kosher' | 'vegan' | 'gluten_free';
 /** Vegetarian and allergies. Each has the same two levels: some dishes / the whole place. */
 export type ExtraNeed = 'vegetarian' | 'dairy_free' | 'egg_free' | 'peanut_free' | 'nut_free' | 'sesame_free' | 'soy_free';
-export type Need = MainNeed | ExtraNeed;
+/** Family: kids' dishes, and well-cooked food for pregnancy. Filled in by the community only. */
+export type FamilyNeed = 'kids' | 'pregnancy';
+export type Need = MainNeed | ExtraNeed | FamilyNeed;
 export type ClaimStatus = 'pending' | 'verified' | 'rejected' | 'disputed' | 'superseded';
 
 export type KosherLevel = 'marked' | 'unknown' | 'pikuach' | 'tzohar' | 'rabanut' | 'mehadrin' | 'badatz';
@@ -59,6 +61,14 @@ export const LEVELS: Record<Need, LevelInfo[]> = {
   nut_free: twoLevels(['יש מנות בלי אגוזים', 'Nut-free options'], ['בלי אגוזים בכלל', 'No nuts at all'], ['אין אגוזים בכל המטבח.', 'No nuts anywhere in the kitchen.']),
   sesame_free: twoLevels(['יש מנות בלי שומשום', 'Sesame-free options'], ['בלי שומשום בכלל', 'No sesame at all']),
   soy_free: twoLevels(['יש מנות בלי סויה', 'Soy-free options'], ['בלי סויה בכלל', 'No soy at all']),
+  kids: [
+    { value: 'options', label: 'יש מנות שמתאימות לילדים', en: 'Dishes that suit kids', rank: 1, note: 'מנות פשוטות או קטנות שילדים אוהבים.', noteEn: 'Simple or small dishes kids like.' },
+    { value: 'full', label: 'יש תפריט ילדים', en: "Kids' menu", rank: 2 },
+  ],
+  // A fact people can check, never "suitable for pregnancy": that is a medical call.
+  pregnancy: [
+    { value: 'options', label: 'אפשר להזמין מבושל היטב', en: 'Well-cooked on request', rank: 1, note: 'בשר ועוף עשויים היטב, גבינות מפוסטרות, דגים וסושי מבושלים. בהריון כדאי תמיד לוודא במקום.', noteEn: 'Well-done meat and chicken, pasteurized cheese, cooked fish and sushi. When pregnant, always check on site.' },
+  ],
 };
 
 export const NEED_LABELS: Record<Need, { label: string; letter: string; en: string; letterEn: string }> = {
@@ -72,6 +82,8 @@ export const NEED_LABELS: Record<Need, { label: string; letter: string; en: stri
   nut_free: { label: 'בלי אגוזים', letter: 'א', en: 'Nut-free', letterEn: 'N' },
   sesame_free: { label: 'בלי שומשום', letter: 'ש', en: 'Sesame-free', letterEn: 'S' },
   soy_free: { label: 'בלי סויה', letter: 'ס', en: 'Soy-free', letterEn: 'Sy' },
+  kids: { label: 'ילדים', letter: 'יל', en: 'Kids', letterEn: 'Ki' },
+  pregnancy: { label: 'הריון', letter: 'הר', en: 'Pregnancy', letterEn: 'Pr' },
 };
 
 /** "כשר" / "Kosher" */

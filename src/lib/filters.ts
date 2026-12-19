@@ -21,4 +21,9 @@ export const FILTER_OPTIONS = {
     { label: 'יש מנות', en: 'Has dishes', min: 1 },
     { label: 'כל המקום', en: 'The whole place', min: 2 },
   ]])),
+  kids: [
+    { label: 'יש מנות', en: 'Has dishes', min: 1 },
+    { label: 'תפריט ילדים', en: "Kids' menu", min: 2 },
+  ],
+  pregnancy: [{ label: 'מבושל היטב', en: 'Well-cooked', min: 1 }],
 } as Record<Need, { label: string; en: string; min: number }[]>;

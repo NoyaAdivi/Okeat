@@ -3,7 +3,7 @@
 import { needLabel, needLetter, type Need, type NeedFilter } from '@/lib/types';
 import { useL } from './LangProvider';
 import { useState } from 'react';
-import { EXTRA_NEEDS, MAIN_NEEDS, NEED_CLASS, NEED_ORDER } from '@/lib/claims';
+import { EXTRA_NEEDS, FAMILY_NEEDS, MAIN_NEEDS, NEED_CLASS, NEED_ORDER } from '@/lib/claims';
 import { CUISINES, CUISINE_FILTERS, CUISINE_GROUPS } from '@/lib/cuisine';
 import { NEED_EMOJI } from '@/lib/emoji';
 import { FILTER_OPTIONS } from '@/lib/filters';
@@ -19,17 +19,22 @@ interface Props {
   onCuisine: (c: string[]) => void;
   /** Clears every filter at once. */
   onClear: () => void;
+  /** Enough places have kids / pregnancy info to make those filters worth showing. */
+  familyReady?: boolean;
 }
 
-export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisine, onCuisine, onClear }: Props) {
+export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisine, onCuisine, onClear, familyReady = false }: Props) {
   const L = useL();
   const lang = L.lang;
   const toggle = (n: Need) =>
     onFilter({ ...filter, [n]: (filter[n] ?? null) === null ? FILTER_OPTIONS[n][0].min : null });
   const extraOn = EXTRA_NEEDS.filter((n) => (filter[n] ?? null) !== null).length;
   const [more, setMore] = useState(extraOn > 0);
+  const familyOn = FAMILY_NEEDS.filter((n) => (filter[n] ?? null) !== null).length;
+  const [family, setFamily] = useState(familyOn > 0);
+  const showFamily = familyReady || familyOn > 0;
   const anyOn = openNow || cuisine.length > 0 || Object.values(filter).some((v) => (v ?? null) !== null);
-  const hidden = extraOn + (openNow ? 1 : 0) + (cuisine.length > 0 ? 1 : 0);
+  const hidden = extraOn + familyOn + (openNow ? 1 : 0) + (cuisine.length > 0 ? 1 : 0);
   const [open, setOpen] = useState(hidden > 0);
   // the quick row holds the common kinds; "more kinds" opens all of them, in groups
   const [allFoods, setAllFoods] = useState(cuisine.some((c) => !CUISINE_FILTERS.includes(c)));
@@ -99,10 +104,15 @@ export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisin
         <button type="button" className="chip more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
           <span aria-hidden="true">🥜</span> {L('אלרגיות', 'Allergies')}{extraOn > 0 && <span className="count">{extraOn}</span>}
         </button>
+        {showFamily && (
+          <button type="button" className="chip fam" aria-expanded={family} onClick={() => setFamily((m) => !m)}>
+            <span aria-hidden="true">🧒</span> {L('ילדים והריון', 'Kids and pregnancy')}{familyOn > 0 && <span className="count">{familyOn}</span>}
+          </button>
+        )}
           </div>
       {more && (
         <>
-        <p className="allergy-note">{L('באלרגיה, תמיד לוודא במקום.', 'With allergies, always check on site.')}</p>
+        <p className="allergy-note">{L('המידע מגיע מהקהילה ואינו מהווה התחייבות. תמיד לוודא במקום, ובמיוחד באלרגיה.', 'The information comes from the community and is not a guarantee. Always check on site, especially with allergies.')}</p>
         <div className="chips extra-chips">
           {EXTRA_NEEDS.map((n) => (
             <button key={n} type="button" className={`chip ${NEED_CLASS[n]}`} aria-pressed={(filter[n] ?? null) !== null} onClick={() => toggle(n)}>
@@ -112,10 +122,22 @@ export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisin
         </div>
         </>
       )}
+      {showFamily && family && (
+        <>
+        <p className="allergy-note">{L('המידע מגיע מהקהילה ואינו מהווה התחייבות. תמיד לוודא במקום, ובמיוחד בהריון.', 'The information comes from the community and is not a guarantee. Always check on site, especially when pregnant.')}</p>
+        <div className="chips extra-chips">
+          {FAMILY_NEEDS.map((n) => (
+            <button key={n} type="button" className={`chip ${NEED_CLASS[n]}`} aria-pressed={(filter[n] ?? null) !== null} onClick={() => toggle(n)}>
+              <span aria-hidden="true">{NEED_EMOJI[n]}</span> {n === 'kids' ? L('מנות לילדים', "Kids' dishes") : L('מבושל היטב', 'Well-cooked')}
+            </button>
+          ))}
+        </div>
+        </>
+      )}
         </div>
       )}
 
-      {NEED_ORDER.filter((n) => (filter[n] ?? null) !== null).map((n) => (
+      {NEED_ORDER.filter((n) => (filter[n] ?? null) !== null && FILTER_OPTIONS[n].length > 1).map((n) => (
         <div className="seg-row" key={n}>
           <span className="lbl" id={`lvl-${n}`}>{needLabel(n, lang)}</span>
           <div className="seg" role="group" aria-labelledby={`lvl-${n}`}>
