@@ -38,7 +38,7 @@ import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
 import { findAreas, findCity, searchPlaces, townSpot } from '@/lib/geocode';
 import { matchTowns, preloadTowns, stripSettlementWord, type TownMatch } from '@/lib/townSearch';
-import { logCity, logSearch } from '@/lib/places';
+import { logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
 import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
 import DisplayToggles from './DisplayToggles';
 import { useL } from './LangProvider';
@@ -90,6 +90,9 @@ interface Props {
   /** From /map?add=1: start by picking a spot for a new place. */
   addOnLoad?: boolean;
 }
+
+/** Places already counted as opened in this visit. */
+const VIEWED_KEY = 'okeat-viewed';
 
 /** Places picked from the search, kept on this device only, for next time. */
 const RECENT_KEY = 'okeat-recent-spots';
@@ -943,13 +946,30 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     setSheet('half');
   };
 
+  const missRef = useRef({ loading: true, found: 0 });
+  missRef.current = { loading, found: visible.length + spots.length };
   // Remember what people look for, without remembering who: the settled text only, after a pause.
   useEffect(() => {
     const term = debouncedQuery.trim();
     if (term.length < 2) return;
-    const t = setTimeout(() => logSearch(sb, term), 2500);
+    const t = setTimeout(() => {
+      logSearch(sb, term);
+      // nothing to eat and no place on the map fit it: worth knowing, to add what people miss
+      const now = missRef.current;
+      if (!now.loading && now.found === 0) logSearchMiss(sb, term);
+    }, 2500);
     return () => clearTimeout(t);
   }, [sb, debouncedQuery]);
+  // Each place opened counts once per visit, never who opened it.
+  useEffect(() => {
+    if (!selectedId) return;
+    try {
+      const seen: string[] = JSON.parse(sessionStorage.getItem(VIEWED_KEY) ?? '[]');
+      if (seen.includes(selectedId)) return;
+      sessionStorage.setItem(VIEWED_KEY, JSON.stringify([...seen.slice(-200), selectedId]));
+    } catch { /* blocked storage: count anyway */ }
+    logPlaceView(sb, selectedId);
+  }, [sb, selectedId]);
 
   // A filter someone always uses stays on this device, and nowhere else: dietary needs can be personal.
   const [myFilter, setMyFilter] = useState(false);
@@ -1397,6 +1417,9 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
               <span aria-hidden="true">✨</span> {L('הבנו! לחצו כדי לסנן לפי החיפוש', 'Got it! Tap to filter by your search')}
             </button>
           )}
+          {!query.trim() && searchFocus && recent.length === 0 && !selected && (
+            <p className="spot-hint"><span aria-hidden="true">🕘</span> {L('מקומות שתבחרו מתוך החיפוש יופיעו כאן בפעם הבאה', 'Places you pick from the search will show here next time')}</p>
+          )}
           {options.length > 0 && (
             <div className="spot-list">
               {showingRecent
@@ -1511,7 +1534,19 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
             />
           ) : (
             <>
-              <FilterBar filter={filter} openNow={openNow} onFilter={setFilter} onOpenNow={setOpenNow} cuisine={cuisine} onCuisine={setCuisine} onClear={clearFilters} />
+              <FilterBar
+                filter={filter}
+                openNow={openNow}
+                // a filter turned on is counted (which one, not who), for the admin to see what people need
+                onFilter={(f) => {
+                  (Object.keys(f) as Need[]).forEach((n) => { if ((f[n] ?? null) !== null && (filter[n] ?? null) === null) logFilter(sb, n); });
+                  setFilter(f);
+                }}
+                onOpenNow={(v) => { if (v) logFilter(sb, 'open_now'); setOpenNow(v); }}
+                cuisine={cuisine}
+                onCuisine={(c) => { c.filter((x) => !cuisine.includes(x)).forEach((x) => logFilter(sb, `cuisine:${x}`)); setCuisine(c); }}
+                onClear={clearFilters}
+              />
               {(myFilter || activeNeeds > 0) && (
                 <button type="button" className="link more-needs" onClick={toggleMyFilter}>
                   {myFilter ? L('⭐ הסינון הקבוע שלך פעיל. לביטול', '⭐ Your saved filter is on. Remove it') : L('⭐ לזכור את הסינון הזה במכשיר הזה', '⭐ Remember this filter on this device')}

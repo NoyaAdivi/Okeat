@@ -993,8 +993,35 @@ export async function adminDeleteItem(sb: SupabaseClient, r: AdminEvent) {
   if (error) throw error;
 }
 
-export const logVisit = (sb: SupabaseClient, sid: string, seconds: number, pages: number, signed: boolean) =>
-  sb.rpc('log_visit', { p_sid: sid, p_seconds: seconds, p_pages: pages, p_signed: signed }).then(() => undefined, () => undefined);
+export const logVisit = (sb: SupabaseClient, sid: string, seconds: number, pages: number, signed: boolean, source?: string | null, device?: string | null) =>
+  sb.rpc('log_visit', { p_sid: sid, p_seconds: seconds, p_pages: pages, p_signed: signed, p_source: source ?? null, p_device: device ?? null })
+    .then(({ error }) => {
+      // before migration 0059 the database knows only the first four
+      if (error && /p_source|p_device|function/i.test(error.message)) sb.rpc('log_visit', { p_sid: sid, p_seconds: seconds, p_pages: pages, p_signed: signed }).then(() => undefined, () => undefined);
+    }, () => undefined);
+
+/** Anonymous counts for the admin (migration 0059): a search that found nothing, a place opened, a filter turned on. */
+export const logSearchMiss = (sb: SupabaseClient, term: string) => sb.rpc('log_search_miss', { p_term: term }).then(() => undefined, () => undefined);
+export const logPlaceView = (sb: SupabaseClient, id: string) => sb.rpc('log_place_view', { p_id: id }).then(() => undefined, () => undefined);
+export const logFilter = (sb: SupabaseClient, name: string) => sb.rpc('log_filter', { p_name: name }).then(() => undefined, () => undefined);
+
+export interface Insights {
+  visits: number; prevVisits: number; signups: number; prevSignups: number;
+  /** when counting sources and devices began */
+  counted: string | null;
+  sources: { source: string; visits: number }[];
+  devices: { device: 'phone' | 'tablet' | 'computer'; visits: number }[];
+  hours: { dow: number; hour: number; visits: number }[];
+  misses: { term: string; times: number }[];
+  places: { id: string; name: string; address: string | null; views: number }[];
+  filters: { name: string; uses: number }[];
+}
+
+/** Admin: where visits come from, when, on what, and what people look for. Null before migration 0059. */
+export async function fetchInsights(sb: SupabaseClient, days: number): Promise<Insights | null> {
+  const { data, error } = await sb.rpc('admin_insights', { p_days: days });
+  return error ? null : (data as Insights);
+}
 
 export interface AdminNews { total: number; place: number; claim: number; review: number; photo: number; report: number; suggestion: number }
 

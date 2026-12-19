@@ -1,7 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { decideSuggestion, fetchPendingSuggestions, type PlaceSuggestion, fetchDuplicatePairs, fetchSuspects } from '@/lib/places';
+import { decideSuggestion, fetchPendingSuggestions, type PlaceSuggestion, fetchDuplicatePairs, fetchSuspects, fetchQueue, vote, fetchAdminOverview, type AdminOverview } from '@/lib/places';
+import { useRouter } from 'next/navigation';
+import { RAMAT_GAN } from '@/lib/geo';
+import type { PendingClaim } from '@/lib/types';
+import CommunityQueue from './CommunityQueue';
+import InsightsPanel from './InsightsPanel';
 import { placeTypeLabel } from '@/lib/types';
 import { cuisineLabel } from '@/lib/cuisine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +32,20 @@ import LogPanel from './LogPanel';
 import PlacesPanel from './PlacesPanel';
 import AdminPlaceTools from './AdminPlaceTools';
 
-type TabId = 'home' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
+type TabId = 'inbox' | 'home' | 'insights' | 'community' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
+type GroupId = 'inbox' | 'data' | 'content' | 'people';
+
+/** Four areas at the top, each with its own few tabs, instead of one long list. */
+const ADMIN_GROUPS: { id: GroupId; emoji: string; he: string; en: string; tabs: TabId[] }[] = [
+  { id: 'inbox', emoji: '📥', he: 'מחכה לי', en: 'To do', tabs: ['inbox'] },
+  { id: 'data', emoji: '📊', he: 'נתונים', en: 'Data', tabs: ['home', 'insights', 'log'] },
+  { id: 'content', emoji: '🍽️', he: 'תוכן', en: 'Content', tabs: ['reports', 'community', 'photos', 'owners', 'check', 'dupes', 'places', 'hidden'] },
+  { id: 'people', emoji: '👥', he: 'אנשים', en: 'People', tabs: ['users', 'messages', 'limits', 'errors'] },
+];
+const MODERATOR_GROUPS: typeof ADMIN_GROUPS = [
+  ADMIN_GROUPS[0],
+  { ...ADMIN_GROUPS[2], tabs: ['reports', 'community', 'photos', 'owners'] },
+];
 
 /** For community moderators and admins: reported places, disputed info, business owners. */
 export default function AdminView() {
@@ -45,7 +63,11 @@ export default function AdminView() {
   const [openMessages, setOpenMessages] = useState(0);
   const [suspects, setSuspects] = useState(0);
   const [dupes, setDupes] = useState(0);
-  const [tab, setTab] = useState<TabId>('reports');
+  const [tab, setTab] = useState<TabId>('inbox');
+  const [community, setCommunity] = useState<PendingClaim[]>([]);
+  const [communityLoading, setCommunityLoading] = useState(true);
+  const [over, setOver] = useState<AdminOverview | null>(null);
+  const router = useRouter();
 
   const opened = useRef(false);
   const counted = useRef(false);
@@ -55,6 +77,8 @@ export default function AdminView() {
     fetchPendingSuggestions(sb).then(setSuggestions);
     fetchReportedReviews(sb).then(setBadReviews);
     fetchClientErrors(sb).then(setSiteErrors);
+    // everything waiting for people's confirmations, all over the country
+    fetchQueue(sb, { ...RAMAT_GAN, radiusM: null }).then(setCommunity).catch(() => undefined).finally(() => setCommunityLoading(false));
     fetchAdminMessages(sb).then((m) => {
       setAdmin(true);
       setOpenMessages(m.filter((x) => !x.handled).length);
@@ -63,7 +87,7 @@ export default function AdminView() {
         fetchSuspects(sb).then((s) => setSuspects(s.length)).catch(() => undefined);
         fetchDuplicatePairs(sb).then((d) => setDupes(d.length)).catch(() => undefined);
       }
-      setTab((t) => (t === 'reports' && !opened.current ? 'home' : t));
+      fetchAdminOverview(sb).then(setOver).catch(() => undefined);
     }).catch(() => setAdmin(false));
   }, [sb, lang]);
   useEffect(() => { if (ready && user && !user.is_anonymous) load(); }, [ready, user, load]);
@@ -72,35 +96,62 @@ export default function AdminView() {
 
   const reports = (q?.reported.length ?? 0) + (q?.claims.length ?? 0) + badReviews.length + suggestions.length;
   const owners = q?.owners.length ?? 0;
-  const waiting = reports + owners + photos.length + openMessages;
-  const everyone: { id: TabId; cls: string; emoji: string; label: string; count: number }[] = [
-    { id: 'reports', cls: 'k', emoji: '🚩', label: L('דיווחים', 'Reports'), count: reports },
-    { id: 'photos', cls: 'v', emoji: '📷', label: L('תמונות', 'Photos'), count: photos.length },
-    { id: 'owners', cls: 'g', emoji: '🏪', label: L('בעלי עסקים', 'Owners'), count: owners },
-  ];
-  const adminOnly: typeof everyone = [
-    { id: 'home', cls: 'h', emoji: '📊', label: L('סקירה', 'Overview'), count: 0 },
-    { id: 'messages', cls: 'e', emoji: '💌', label: L('הודעות', 'Messages'), count: openMessages },
-    { id: 'check', cls: 'k', emoji: '🕵️', label: L('לבדיקה', 'To check'), count: suspects },
-    { id: 'places', cls: 'g', emoji: '🍽️', label: L('מקומות', 'Places'), count: 0 },
-    { id: 'hidden', cls: 'x', emoji: '🙈', label: L('מוסתרים', 'Hidden'), count: 0 },
-    { id: 'users', cls: 'v', emoji: '👥', label: L('משתמשים', 'Users'), count: 0 },
-    { id: 'limits', cls: 'k', emoji: '⏳', label: L('מכסות', 'Limits'), count: 0 },
-    { id: 'dupes', cls: 'g', emoji: '🔁', label: L('כפילויות', 'Duplicates'), count: dupes },
-    { id: 'log', cls: 'h', emoji: '📜', label: L('יומן', 'Log'), count: 0 },
-    { id: 'errors', cls: 'x', emoji: '🛠️', label: L('שגיאות', 'Errors'), count: siteErrors.length },
-  ];
-  const tabs = admin ? [adminOnly[0], adminOnly[1], adminOnly[2], ...everyone, ...adminOnly.slice(3)] : everyone;
+  const TAB: Record<TabId, { cls: string; emoji: string; label: string; count: number }> = {
+    inbox: { cls: 'h', emoji: '📥', label: L('מחכה לי', 'To do'), count: 0 },
+    home: { cls: 'h', emoji: '📊', label: L('סקירה', 'Overview'), count: 0 },
+    insights: { cls: 'v', emoji: '💡', label: L('תובנות', 'Insights'), count: 0 },
+    log: { cls: 'h', emoji: '📜', label: L('יומן', 'Log'), count: 0 },
+    reports: { cls: 'k', emoji: '🚩', label: L('דיווחים', 'Reports'), count: reports },
+    community: { cls: 'g', emoji: '⏳', label: L('מחכה לקהילה', 'Waiting for the community'), count: community.length },
+    photos: { cls: 'v', emoji: '📷', label: L('תמונות', 'Photos'), count: photos.length },
+    owners: { cls: 'g', emoji: '🏪', label: L('בעלי עסקים', 'Owners'), count: owners },
+    check: { cls: 'k', emoji: '🕵️', label: L('לבדיקה', 'To check'), count: suspects },
+    dupes: { cls: 'g', emoji: '🔁', label: L('כפילויות', 'Duplicates'), count: dupes },
+    places: { cls: 'g', emoji: '🍽️', label: L('מקומות', 'Places'), count: 0 },
+    hidden: { cls: 'x', emoji: '🙈', label: L('מוסתרים', 'Hidden'), count: 0 },
+    users: { cls: 'v', emoji: '👥', label: L('משתמשים', 'Users'), count: 0 },
+    messages: { cls: 'e', emoji: '💌', label: L('הודעות', 'Messages'), count: openMessages },
+    limits: { cls: 'k', emoji: '⏳', label: L('מכסות', 'Limits'), count: 0 },
+    errors: { cls: 'x', emoji: '🛠️', label: L('שגיאות', 'Errors'), count: siteErrors.length },
+  };
+  const groups = admin ? ADMIN_GROUPS : MODERATOR_GROUPS;
+  const group = groups.find((g) => g.tabs.includes(tab)) ?? groups[0];
+  // the last tab opened in each area, so going back to an area returns to it
+  const lastTab = useRef<Partial<Record<GroupId, TabId>>>({});
+  const openTab = (t: TabId) => {
+    const g = groups.find((x) => x.tabs.includes(t));
+    if (g) lastTab.current[g.id] = t;
+    setTab(t);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const groupCount = (g: (typeof groups)[number]) => (g.id === 'inbox' ? 0 : g.tabs.reduce((n, t) => n + TAB[t].count, 0));
+
+  // Everything that waits for a person, most pressing first. Each line opens the place to handle it.
+  const inbox = [
+    { n: openMessages, emoji: '💌', text: L('הודעות שלא טופלו', 'Unanswered messages'), hint: L('פניות מטופס יצירת הקשר', 'From the contact form'), to: 'messages' as TabId, admin: true },
+    { n: q?.reported.length ?? 0, emoji: '🚩', text: L('מקומות שדווחו', 'Reported places'), hint: L('משתמשים חושבים שמשהו לא נכון', 'People think something is wrong'), to: 'reports' as TabId, admin: false },
+    { n: q?.claims.length ?? 0, emoji: '⚖️', text: L('מידע במחלוקת', 'Disputed details'), hint: L('אנשים לא מסכימים אם זה נכון', 'People disagree whether it is right'), to: 'reports' as TabId, admin: false },
+    { n: badReviews.length, emoji: '💬', text: L('ביקורות שדווחו', 'Reported reviews'), hint: L('למחוק או להשאיר', 'Delete or keep'), to: 'reports' as TabId, admin: false },
+    { n: suggestions.length, emoji: '🏷️', text: L('הצעות סיווג', 'Type suggestions'), hint: L('מישהו הציע סוג אוכל אחר למקום', 'Someone suggested another food type'), to: 'reports' as TabId, admin: false },
+    { n: owners, emoji: '🏪', text: L('בקשות של בעלי עסקים', 'Business owner requests'), hint: L('לבדוק את הקוד בעמוד של העסק', "Check the code on the business's page"), to: 'owners' as TabId, admin: false },
+    { n: photos.length, emoji: '📷', text: L('תמונות לאישור', 'Photos to approve'), hint: L('לפני שהן מופיעות באתר', 'Before they show on the site'), to: 'photos' as TabId, admin: false },
+    { n: community.length, emoji: '⏳', text: L('מחכה לאישור הקהילה', 'Waiting for the community'), hint: L('מידע חדש שעוד לא קיבל שלושה אישורים. אפשר לאשר כמנהלת', 'New info without three confirmations yet. You can approve as admin'), to: 'community' as TabId, admin: false },
+    { n: suspects, emoji: '🕵️', text: L('מקומות לבדיקה', 'Places to check'), hint: L('נראים חשודים: לא אוכל, כתובת מוזרה', 'Look odd: not food, strange address'), to: 'check' as TabId, admin: true },
+    { n: dupes, emoji: '🔁', text: L('כפילויות', 'Duplicates'), hint: L('אותו מקום פעמיים', 'The same place twice'), to: 'dupes' as TabId, admin: true },
+    { n: over?.attention.expiring ?? 0, emoji: '📜', text: L('תעודות כשרות שמסתיימות החודש', 'Kosher certificates ending this month'), hint: L('בסקירה, תחת "מה מחכה לך"', 'In the overview, under "Waiting for you"'), to: 'home' as TabId, admin: true },
+    { n: siteErrors.length, emoji: '🛠️', text: L('שגיאות באתר', 'Site errors'), hint: L('משהו נשבר למישהו', 'Something broke for someone'), to: 'errors' as TabId, admin: true },
+  ].filter((x) => x.n > 0 && (admin || !x.admin));
+  const inboxTotal = inbox.reduce((n, x) => n + x.n, 0);
 
   return (
     <div className="page">
       <SiteHeader />
       <main id="main" className="admin-page">
         <header className="admin-hero">
-          <span className="admin-hero-mark" aria-hidden="true">{waiting > 0 ? '🌿' : '🌸'}</span>
+          <span className="admin-hero-mark" aria-hidden="true">{inboxTotal > 0 ? '🌿' : '🌸'}</span>
           <div>
             <h1>{L('ניהול הקהילה', 'Community moderation')}</h1>
-            <p>{q ? (waiting === 1 ? L('דבר אחד מחכה לך היום', 'One thing is waiting for you today') : waiting > 0 ? L(`${waiting} דברים מחכים לך היום`, `${waiting} things are waiting for you today`) : L('הכל מטופל. אפשר לנוח', "You're all caught up")) : L('רגע, בודקים מה חדש…', 'Checking what is new…')}</p>
+            <p>{q ? (inboxTotal === 1 ? L('דבר אחד מחכה לך היום', 'One thing is waiting for you today') : inboxTotal > 0 ? L(`${inboxTotal} דברים מחכים לך היום`, `${inboxTotal} things are waiting for you today`) : L('הכל מטופל. אפשר לנוח', "You're all caught up")) : L('רגע, בודקים מה חדש…', 'Checking what is new…')}</p>
           </div>
         </header>
         {ready && (!user || user.is_anonymous) && <p>{L('צריך להתחבר עם חשבון של מנהל.', 'Sign in with a moderator account.')}</p>}
@@ -108,17 +159,67 @@ export default function AdminView() {
 
         {q && (
           <div className="admin-layout">
-            <ScrollRow className="admin-tabs" role="tablist" aria-label={L('אזורי הניהול', 'Admin areas')}>
-              {tabs.map((t) => (
-                <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="admin-panel" className={`admin-tab ${t.cls}`} onClick={() => setTab(t.id)}>
-                  <span className="seal soft admin-tab-seal" aria-hidden="true"><span>{t.emoji}</span></span>
-                  <span className="admin-tab-name">{t.label}</span>
-                  {t.count > 0 && <span className="admin-count">{t.count}</span>}
+            <nav className="admin-groups" aria-label={L('אזורי הניהול', 'Admin areas')}>
+              {groups.map((g) => (
+                <button key={g.id} type="button" className="admin-group" aria-current={group.id === g.id ? 'page' : undefined} onClick={() => openTab(lastTab.current[g.id] ?? g.tabs[0])}>
+                  <span className="admin-group-emoji" aria-hidden="true">{g.emoji}</span>
+                  <span className="admin-group-name">{L(g.he, g.en)}</span>
+                  {(g.id === 'inbox' ? inboxTotal : groupCount(g)) > 0 && <span className="admin-count">{(g.id === 'inbox' ? inboxTotal : groupCount(g)).toLocaleString()}</span>}
                 </button>
               ))}
-            </ScrollRow>
-            <div id="admin-panel" key={tab} className="admin-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
-            {tab === 'home' && admin && <DashboardPanel sb={sb} onOpen={setTab} suspects={suspects} dupes={dupes} />}
+            </nav>
+            {group.tabs.length > 1 && (
+              <ScrollRow className="admin-tabs admin-subtabs" role="tablist" aria-label={L(group.he, group.en)}>
+                {group.tabs.map((id) => {
+                  const t = TAB[id];
+                  return (
+                    <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="admin-panel" className={`admin-tab ${t.cls}`} onClick={() => openTab(id)}>
+                      <span aria-hidden="true">{t.emoji}</span>
+                      <span className="admin-tab-name">{t.label}</span>
+                      {t.count > 0 && <span className="admin-count">{t.count.toLocaleString()}</span>}
+                    </button>
+                  );
+                })}
+              </ScrollRow>
+            )}
+            <div id="admin-panel" key={tab} className="admin-panel" role={group.tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={group.tabs.length > 1 ? `tab-${tab}` : undefined} tabIndex={0}>
+            {tab === 'inbox' && (<>
+              <h2>{L('מה מחכה לי', 'What is waiting for me')}</h2>
+              {inbox.length === 0 ? (
+                <div className="inbox-empty">
+                  <span aria-hidden="true">🌸</span>
+                  <p>{L('הכל מטופל. אין כרגע שום דבר שמחכה לך.', 'All done. Nothing is waiting for you right now.')}</p>
+                  {admin && <button type="button" className="btn small" onClick={() => openTab('insights')}>{L('לתובנות על האתר', 'See site insights')}</button>}
+                </div>
+              ) : (
+                <ul className="inbox-list">
+                  {inbox.map((x, i) => (
+                    <li key={x.text} style={{ animationDelay: `${i * 45}ms` }}>
+                      <button type="button" onClick={() => openTab(x.to)}>
+                        <span className="inbox-emoji" aria-hidden="true">{x.emoji}</span>
+                        <span className="inbox-text"><b>{x.text}</b><small>{x.hint}</small></span>
+                        <span className="inbox-n">{x.n.toLocaleString()}</span>
+                        <span className="inbox-go" aria-hidden="true">{L('←', '→')}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>)}
+            {tab === 'insights' && admin && <InsightsPanel sb={sb} />}
+            {tab === 'community' && (
+              <CommunityQueue
+                signedIn
+                items={community}
+                loading={communityLoading}
+                onSignIn={() => undefined}
+                onVote={(id, value) => act(async () => { await vote(sb, id, value); setCommunity((c) => c.filter((x) => x.claim_id !== id)); })}
+                onAdminApprove={admin ? (id) => act(async () => { await moderateClaim(sb, id, true); setCommunity((c) => c.filter((x) => x.claim_id !== id)); }) : undefined}
+                onShow={(placeId) => router.push(`/map?place=${placeId}`)}
+                onAdd={() => router.push('/map?add=1')}
+              />
+            )}
+            {tab === 'home' && admin && <DashboardPanel sb={sb} onOpen={openTab} suspects={suspects} dupes={dupes} />}
             {tab === 'check' && admin && <SuspectsPanel sb={sb} onCount={setSuspects} />}
             {tab === 'hidden' && admin && <PlacesPanel sb={sb} hiddenTab />}
             {tab === 'messages' && admin && <MessagesPanel sb={sb} onChange={setOpenMessages} />}

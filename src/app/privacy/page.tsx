@@ -44,9 +44,10 @@ function PrivacyHe() {
         <li><b>מה שהוספתם.</b> מקומות, אישורים, ביקורות ותמונות של תעודות כשרות ושל המקומות. התוכן הזה מוצג לכל המשתמשים, יחד עם השם של מי שהוסיף אותו. תמונה של מקום מוצגת רק אחרי אישור של מנהל.</li>
         <li><b>מקומות ששמרתם.</b> רשימת המקומות ששמרתם גלויה רק לכם. רשימה שיצרתם גלויה לכל מי שיש לו את הקישור, יחד עם השם שלכם.</li>
         <li><b>סינון קבוע.</b> אם בחרתם לזכור סינון, הוא נשמר רק בדפדפן שלכם, ולא אצלנו.</li>
-        <li><b>מילות חיפוש.</b> אנחנו שומרים אילו מילים וערים מחפשים ובאיזו תדירות, כדי לשפר את האתר, בלי קשר למי שחיפש.</li>
+        <li><b>מילות חיפוש.</b> אנחנו שומרים אילו מילים וערים מחפשים ובאיזו תדירות, ואילו חיפושים לא מצאו כלום, כדי לשפר את האתר, בלי קשר למי שחיפש. מקומות שבחרתם מתוך החיפוש נשמרים רק בדפדפן שלכם, כדי להציע אותם שוב.</li>
+        <li><b>מה פופולרי.</b> אנחנו סופרים כמה פעמים נפתח כל מקום וכמה פעמים הופעל כל סינון (למשל כשר או טבעוני), לפי יום, בלי קשר למי שעשה את זה.</li>
         <li><b>הודעות יצירת קשר.</b> ההודעה ומה שהשארתם לחזרה אליכם (מייל או טלפון) נשמרים כדי שנוכל לענות, ורק מנהלת האתר קוראת אותם.</li>
-        <li><b>מדידת ביקורים.</b> אנחנו סופרים כניסות, כמה דפים נפתחו, כמה זמן נשארו והאם הגולש מחובר, תחת מספר אקראי שנמחק כשסוגרים את הלשונית. אין בזה שום פרט שמזהה אתכם.</li>
+        <li><b>מדידת ביקורים.</b> אנחנו סופרים כניסות, כמה דפים נפתחו, כמה זמן נשארו, האם הגולש מחובר, אם זה טלפון, טאבלט או מחשב, ומאיזה אתר הגיעו (רק שם האתר, למשל mako.co.il, בלי הכתובת המלאה), תחת מספר אקראי שנמחק כשסוגרים את הלשונית. אין בזה שום פרט שמזהה אתכם.</li>
         <li><b>תקלות באתר.</b> אם משהו נשבר, נשמרים הודעת השגיאה והעמוד שבו קרתה, בלי פרטים עליכם.</li>
         <li><b>מיקום.</b> אם אישרתם בדפדפן, המיקום משמש כדי להראות מקומות קרובים ולנווט. הוא לא נשמר אצלנו. מיקום שבחרתם בעצמכם נשמר רק בדפדפן שלכם.</li>
         <li><b>הגדרות באתר.</b> העדפות נגישות, תצוגה ושפה נשמרות בדפדפן שלכם.</li>
@@ -121,9 +122,10 @@ function PrivacyEn() {
         <li><b>What you added.</b> Places, confirmations, reviews, and photos of kosher certificates and of places. This content is shown to all users, together with the name of whoever added it. A photo of a place is shown only after a moderator approves it.</li>
         <li><b>Places you saved.</b> Your saved places are visible only to you. A list you create is visible to anyone with the link, together with your name.</li>
         <li><b>Saved filter.</b> If you choose to remember a filter, it stays only in your browser and not with us.</li>
-        <li><b>Search words.</b> We keep which words and cities people search for and how often, to improve the site, with no link to who searched.</li>
+        <li><b>Search words.</b> We keep which words and cities people search for and how often, and which searches found nothing, to improve the site, with no link to who searched. Places you pick from the search stay only in your browser, to offer them again.</li>
+        <li><b>What is popular.</b> We count how often each place is opened and each filter (like kosher or vegan) is turned on, per day, with no link to who did it.</li>
         <li><b>Contact messages.</b> Your message and what you left for us to reply (email or phone) are kept so we can answer, and only the site admin reads them.</li>
-        <li><b>Visit counts.</b> We count visits, how many pages were opened, how long people stayed and whether the visitor is signed in, under a random number that is gone when you close the tab. Nothing in it identifies you.</li>
+        <li><b>Visit counts.</b> We count visits, how many pages were opened, how long people stayed, whether the visitor is signed in, whether it is a phone, tablet or computer, and which site they came from (only its name, like mako.co.il, not the full address), under a random number that is gone when you close the tab. Nothing in it identifies you.</li>
         <li><b>Site errors.</b> If something breaks, we keep the error message and the page it happened on, with no details about you.</li>
         <li><b>Location.</b> If you allow it in your browser, your location is used to show nearby places and to navigate. We don&apos;t store it. A location you choose yourself stays only in your browser.</li>
         <li><b>Site settings.</b> Accessibility, display and language preferences are kept in your browser.</li>
