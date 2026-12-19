@@ -8,7 +8,9 @@ export interface GeoResult { name: string; detail: string; point: LatLng }
 const IL_BBOX = '34.2,29.4,35.95,33.4';
 
 /** things people don't mean when they type an address or a place name */
-const NOISE = new Set(['bus_stop', 'platform', 'stop_position', 'station', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway', 'motorway_link', 'trunk_link', 'service', 'track', 'path', 'footway', 'cycleway']);
+const NOISE = new Set(['bus_stop', 'platform', 'stop_position', 'station', 'motorway_link', 'trunk_link', 'service', 'track', 'path', 'footway', 'cycleway']);
+/** Main roads: a real street people look for ("המלאכה" in Holon is one), so kept, after ordinary streets and addresses. */
+const MAIN_ROAD = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'motorway']);
 
 const meters = (a: LatLng, b: LatLng) => {
   const k = Math.cos((a.lat * Math.PI) / 180);
@@ -32,6 +34,23 @@ async function fetchSoon(url: string, signal: AbortSignal, ms = 2500): Promise<R
   }
 }
 
+/**
+ * When Photon fails (down, slow, refusing), it is skipped for a minute and Mapbox answers at once,
+ * instead of every search waiting on it again.
+ */
+let photonDownUntil = 0;
+async function photonGet(url: string, signal: AbortSignal, ms = 2500): Promise<Response> {
+  if (Date.now() < photonDownUntil) throw new Error('photon resting');
+  try {
+    const res = await fetchSoon(url, signal, ms);
+    if (res.status >= 500 || res.status === 429) photonDownUntil = Date.now() + 60_000;
+    return res;
+  } catch (e) {
+    if (!signal.aborted) photonDownUntil = Date.now() + 60_000;
+    throw e;
+  }
+}
+
 interface PhotonProps {
   name?: string; street?: string; housenumber?: string; city?: string; district?: string; locality?: string;
   county?: string; state?: string; type?: string; osm_key?: string; osm_value?: string;
@@ -43,7 +62,7 @@ interface PhotonProps {
  */
 async function photon(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=12&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}`;
-  const res = await fetchSoon(url, signal);
+  const res = await photonGet(url, signal);
   if (!res.ok) throw new Error('photon ' + res.status);
   const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
   const wantsNumber = /\d/.test(q);
@@ -58,7 +77,7 @@ async function photon(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortS
       return {
         result: { name, detail, point: { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] } },
         // an address with a number first when the person typed a number
-        score: (wantsNumber && p.housenumber ? 0 : 1),
+        score: (wantsNumber && p.housenumber ? 0 : 1) + (MAIN_ROAD.has(p.osm_value ?? '') ? 0.5 : 0),
       };
     })
     .sort((a, b) => a.score - b.score)
@@ -152,7 +171,7 @@ const PLACE_KINDS = ['city', 'town', 'village', 'hamlet'];
 /** Photon's towns with this name, nearest to `near` first when given. */
 async function photonTown(q: string, lang: 'he' | 'en', signal: AbortSignal, near?: LatLng | null): Promise<CityHit | null> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&bbox=${IL_BBOX}&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place`;
-  const res = await fetchSoon(url, signal, 1500);
+  const res = await photonGet(url, signal, 1500);
   if (!res.ok) return null;
   const json = (await res.json()) as { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
   const towns = (json.features ?? [])
@@ -207,12 +226,22 @@ export async function findAreas(q: string, near: LatLng, lang: 'he' | 'en', sign
     + `&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place:suburb&osm_tag=place:neighbourhood&osm_tag=place:quarter`;
   let json: { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };
   try {
-    const res = await fetchSoon(url, signal, 2000);
-    if (!res.ok) return [];
+    const res = await photonGet(url, signal, 2000);
+    if (!res.ok) throw new Error('photon ' + res.status);
     json = await res.json();
   } catch (e) {
     if (signal.aborted) throw e;
-    return [];
+    // Photon unreachable: Mapbox's neighborhoods instead
+    if (!MAPBOX_TOKEN) return [];
+    try {
+      const res = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(text)}&country=il&language=${lang}&limit=6`
+        + `&proximity=${near.lng.toFixed(4)},${near.lat.toFixed(4)}&types=neighborhood,locality&access_token=${MAPBOX_TOKEN}`, { signal });
+      const mb = await res.json() as { features?: { properties: { name?: string; place_formatted?: string }; geometry: { coordinates: [number, number] } }[] };
+      json = { features: (mb.features ?? []).map((f) => ({ properties: { name: f.properties.name, city: (f.properties.place_formatted ?? '').split(',')[0] }, geometry: f.geometry })) };
+    } catch (err) {
+      if (signal.aborted) throw err;
+      return [];
+    }
   }
   const out: AreaHit[] = [];
   for (const f of json.features ?? []) {

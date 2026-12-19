@@ -851,7 +851,8 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   /** Addresses and towns in the text, best first, and whether the first is surely what was meant. Never a restaurant name: those stay a search. */
   const addressSpot = (text: string, hit: { name: string; detail: string; point: LatLng }): Spot => ({
     q: text,
-    name: [hit.name, hit.detail.split(' · ')[0]].filter(Boolean).join(', '),
+    // "המלאכה, חולון": the town only, without the district and the country Mapbox adds
+    name: [hit.name, hit.detail.split(' · ')[0].split(',').map((x) => x.trim()).find((x) => x && x !== hit.name && !/^(ישראל|israel)$/i.test(x))].filter(Boolean).join(', '),
     detail: hit.detail.split(' · ')[1],
     point: hit.point,
     zoom: 16.5,
@@ -898,7 +899,8 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
       const onStreet = hits.filter((h) => h.name.includes(st.street) || closeName(st.street, h.name));
       // in the town that was typed; the same street in other towns only when the town has none
       const inTown = onStreet.filter((h) => closeName(st.town, h.detail.split(' · ')[0] ?? '') || h.detail.includes(st.town));
-      const streets = inTown.length ? inTown : onStreet;
+      // one line per street and town, even when the map has the street in several pieces
+      const streets = (inTown.length ? inTown : onStreet).filter((h, i, all) => all.findIndex((x) => x.name === h.name && x.detail.split(',')[0] === h.detail.split(',')[0]) === i);
       if (streets.length) {
         return { exact: false, spots: [...streets.slice(0, 3).map((h) => addressSpot(text, h)), townToSpot(text, st.match)] };
       }
