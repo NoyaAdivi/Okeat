@@ -1075,3 +1075,39 @@ export async function withdrawPlace(sb: SupabaseClient, id: string) {
   const { error } = await sb.rpc('withdraw_place', { p_place: id });
   if (error) throw error;
 }
+
+// ---------- the trust behind the information (migration 0060) ----------
+export interface ClaimVote { name: string | null; vote: 1 | -1; at: string }
+export interface AdminPendingClaim {
+  id: string; placeId: string; placeName: string; address: string | null; need: Need; level: string; status: 'pending' | 'disputed';
+  confirms: number; rejects: number; missing: number; proposed_at: string; proposedBy: string | null; mine: boolean;
+  certificate: boolean; myVote: 1 | -1 | null; votes: ClaimVote[];
+}
+export type ClaimHow = 'user' | 'votes' | 'admin' | 'system';
+export interface ClaimHistoryItem {
+  id: string; placeId: string; placeName: string; address: string | null; need: Need; level: string;
+  status: 'verified' | 'rejected' | 'disputed' | 'superseded'; source: string; confirms: number; rejects: number;
+  proposedAt: string; proposedBy: string | null; verifiedAt: string | null; lastConfirmedAt: string | null; decidedAt: string | null;
+  certificate: boolean; how: ClaimHow; decidedBy: string | null; votes: ClaimVote[];
+  events: { kind: string; how: ClaimHow; at: string; by: string | null }[];
+}
+export interface ClaimSummary {
+  verified: number; byVotes: number; byAdmin: number; imported: number; pending: number; rejected: number; disputed: number;
+  certificates: number; stale: number; avgHours: number | null; votes: number; voters: number;
+}
+export interface ClaimHistory { total: number; items: ClaimHistoryItem[]; summary: ClaimSummary | null }
+
+/** Admin: everything waiting for the community, also what you already voted on. Null before migration 0060. */
+export async function fetchAdminPendingClaims(sb: SupabaseClient): Promise<AdminPendingClaim[] | null> {
+  const { data, error } = await sb.rpc('admin_pending_claims');
+  return error ? null : ((data ?? []) as AdminPendingClaim[]);
+}
+
+/** Admin: what was decided, by whom and when. Null before migration 0060. */
+export async function fetchClaimHistory(sb: SupabaseClient, opts: { search?: string; status?: string | null; source?: 'community' | 'imported' | null; limit?: number; offset?: number }): Promise<ClaimHistory | null> {
+  const { data, error } = await sb.rpc('admin_claim_history', {
+    p_search: opts.search || null, p_status: opts.status ?? null, p_source: opts.source === undefined ? 'community' : opts.source,
+    p_limit: opts.limit ?? 50, p_offset: opts.offset ?? 0,
+  });
+  return error ? null : (data as ClaimHistory);
+}

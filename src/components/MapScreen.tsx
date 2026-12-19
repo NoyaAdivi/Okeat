@@ -1448,7 +1448,9 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
                     >
                       <span aria-hidden="true">{showingRecent ? '🕘' : '📍'}</span>
                       <span className="spot-text">
-                        <span>{spot.city
+                        <span>{showingRecent
+                          ? name
+                          : spot.city
                           ? (lang === 'en' ? <>Show {name} on the map</> : <>הצגת האזור של {name} במפה</>)
                           : (lang === 'en' ? <>Go to {name} on the map</> : <>מעבר ל{name} במפה</>)}</span>
                         {spot.detail && <small>{spot.detail}</small>}

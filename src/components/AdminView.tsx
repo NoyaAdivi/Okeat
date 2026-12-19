@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { decideSuggestion, fetchPendingSuggestions, type PlaceSuggestion, fetchDuplicatePairs, fetchSuspects, fetchQueue, vote, fetchAdminOverview, type AdminOverview } from '@/lib/places';
+import { decideSuggestion, fetchPendingSuggestions, type PlaceSuggestion, fetchDuplicatePairs, fetchSuspects, fetchQueue, vote, fetchAdminOverview, type AdminOverview, fetchAdminPendingClaims, type AdminPendingClaim } from '@/lib/places';
+import TrustPanel, { PendingClaimsPanel } from './TrustPanel';
 import { useRouter } from 'next/navigation';
 import { RAMAT_GAN } from '@/lib/geo';
 import type { PendingClaim } from '@/lib/types';
@@ -32,14 +33,14 @@ import LogPanel from './LogPanel';
 import PlacesPanel from './PlacesPanel';
 import AdminPlaceTools from './AdminPlaceTools';
 
-type TabId = 'inbox' | 'home' | 'insights' | 'community' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
+type TabId = 'inbox' | 'home' | 'insights' | 'community' | 'trust' | 'check' | 'hidden' | 'places' | 'limits' | 'log' | 'messages' | 'reports' | 'photos' | 'owners' | 'users' | 'dupes' | 'errors';
 type GroupId = 'inbox' | 'data' | 'content' | 'people';
 
 /** Four areas at the top, each with its own few tabs, instead of one long list. */
 const ADMIN_GROUPS: { id: GroupId; emoji: string; he: string; en: string; tabs: TabId[] }[] = [
   { id: 'inbox', emoji: '📥', he: 'מחכה לי', en: 'To do', tabs: ['inbox'] },
   { id: 'data', emoji: '📊', he: 'נתונים', en: 'Data', tabs: ['home', 'insights', 'log'] },
-  { id: 'content', emoji: '🍽️', he: 'תוכן', en: 'Content', tabs: ['reports', 'community', 'photos', 'owners', 'check', 'dupes', 'places', 'hidden'] },
+  { id: 'content', emoji: '🍽️', he: 'תוכן', en: 'Content', tabs: ['reports', 'community', 'trust', 'photos', 'owners', 'check', 'dupes', 'places', 'hidden'] },
   { id: 'people', emoji: '👥', he: 'אנשים', en: 'People', tabs: ['users', 'messages', 'limits', 'errors'] },
 ];
 const MODERATOR_GROUPS: typeof ADMIN_GROUPS = [
@@ -67,6 +68,8 @@ export default function AdminView() {
   const [community, setCommunity] = useState<PendingClaim[]>([]);
   const [communityLoading, setCommunityLoading] = useState(true);
   const [over, setOver] = useState<AdminOverview | null>(null);
+  // admins: the full list, also what they already voted on (undefined: not loaded, null: before migration 0060)
+  const [adminPending, setAdminPending] = useState<AdminPendingClaim[] | null | undefined>(undefined);
   const router = useRouter();
 
   const opened = useRef(false);
@@ -88,6 +91,7 @@ export default function AdminView() {
         fetchDuplicatePairs(sb).then((d) => setDupes(d.length)).catch(() => undefined);
       }
       fetchAdminOverview(sb).then(setOver).catch(() => undefined);
+      fetchAdminPendingClaims(sb).then(setAdminPending);
     }).catch(() => setAdmin(false));
   }, [sb, lang]);
   useEffect(() => { if (ready && user && !user.is_anonymous) load(); }, [ready, user, load]);
@@ -96,13 +100,15 @@ export default function AdminView() {
 
   const reports = (q?.reported.length ?? 0) + (q?.claims.length ?? 0) + badReviews.length + suggestions.length;
   const owners = q?.owners.length ?? 0;
+  const waitingCommunity = admin && adminPending ? adminPending.length : community.length;
   const TAB: Record<TabId, { cls: string; emoji: string; label: string; count: number }> = {
     inbox: { cls: 'h', emoji: '📥', label: L('מחכה לי', 'To do'), count: 0 },
     home: { cls: 'h', emoji: '📊', label: L('סקירה', 'Overview'), count: 0 },
     insights: { cls: 'v', emoji: '💡', label: L('תובנות', 'Insights'), count: 0 },
     log: { cls: 'h', emoji: '📜', label: L('יומן', 'Log'), count: 0 },
     reports: { cls: 'k', emoji: '🚩', label: L('דיווחים', 'Reports'), count: reports },
-    community: { cls: 'g', emoji: '⏳', label: L('מחכה לקהילה', 'Waiting for the community'), count: community.length },
+    community: { cls: 'g', emoji: '⏳', label: L('מחכה לקהילה', 'Waiting for the community'), count: waitingCommunity },
+    trust: { cls: 'v', emoji: '🛡️', label: L('אמינות המידע', 'Information trust'), count: 0 },
     photos: { cls: 'v', emoji: '📷', label: L('תמונות', 'Photos'), count: photos.length },
     owners: { cls: 'g', emoji: '🏪', label: L('בעלי עסקים', 'Owners'), count: owners },
     check: { cls: 'k', emoji: '🕵️', label: L('לבדיקה', 'To check'), count: suspects },
@@ -135,7 +141,7 @@ export default function AdminView() {
     { n: suggestions.length, emoji: '🏷️', text: L('הצעות סיווג', 'Type suggestions'), hint: L('מישהו הציע סוג אוכל אחר למקום', 'Someone suggested another food type'), to: 'reports' as TabId, admin: false },
     { n: owners, emoji: '🏪', text: L('בקשות של בעלי עסקים', 'Business owner requests'), hint: L('לבדוק את הקוד בעמוד של העסק', "Check the code on the business's page"), to: 'owners' as TabId, admin: false },
     { n: photos.length, emoji: '📷', text: L('תמונות לאישור', 'Photos to approve'), hint: L('לפני שהן מופיעות באתר', 'Before they show on the site'), to: 'photos' as TabId, admin: false },
-    { n: community.length, emoji: '⏳', text: L('מחכה לאישור הקהילה', 'Waiting for the community'), hint: L('מידע חדש שעוד לא קיבל שלושה אישורים. אפשר לאשר כמנהלת', 'New info without three confirmations yet. You can approve as admin'), to: 'community' as TabId, admin: false },
+    { n: waitingCommunity, emoji: '⏳', text: L('מחכה לאישור הקהילה', 'Waiting for the community'), hint: admin ? L('מידע חדש שעוד לא קיבל שלושה אישורים. אפשר לאשר באישור מנהל', 'New info without three confirmations yet. You can approve as admin') : L('מידע חדש שעוד לא קיבל שלושה אישורים', 'New info without three confirmations yet'), to: 'community' as TabId, admin: false },
     { n: suspects, emoji: '🕵️', text: L('מקומות לבדיקה', 'Places to check'), hint: L('נראים חשודים: לא אוכל, כתובת מוזרה', 'Look odd: not food, strange address'), to: 'check' as TabId, admin: true },
     { n: dupes, emoji: '🔁', text: L('כפילויות', 'Duplicates'), hint: L('אותו מקום פעמיים', 'The same place twice'), to: 'dupes' as TabId, admin: true },
     { n: over?.attention.expiring ?? 0, emoji: '📜', text: L('תעודות כשרות שמסתיימות החודש', 'Kosher certificates ending this month'), hint: L('בסקירה, תחת "מה מחכה לך"', 'In the overview, under "Waiting for you"'), to: 'home' as TabId, admin: true },
@@ -207,7 +213,10 @@ export default function AdminView() {
               )}
             </>)}
             {tab === 'insights' && admin && <InsightsPanel sb={sb} />}
-            {tab === 'community' && (
+            {tab === 'trust' && admin && <TrustPanel sb={sb} />}
+            {tab === 'community' && admin && adminPending && <PendingClaimsPanel sb={sb} items={adminPending} onChanged={load} />}
+            {tab === 'community' && admin && adminPending === null && <p className="warnbox">{L('כדי לראות גם מה שכבר אישרת, צריך להריץ פעם אחת את 0060_claim_history.sql ב-Supabase. בינתיים מוצג רק מה שעוד לא הצבעת עליו:', 'To also see what you already confirmed, run 0060_claim_history.sql once in Supabase. Until then, only what you have not voted on is shown:')}</p>}
+            {tab === 'community' && !(admin && adminPending) && (
               <CommunityQueue
                 signedIn
                 items={community}
