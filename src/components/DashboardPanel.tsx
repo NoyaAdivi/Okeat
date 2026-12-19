@@ -8,6 +8,7 @@ import { formatDuration } from '@/lib/geo';
 import { friendly } from '@/lib/errors';
 import { useL } from './LangProvider';
 import AdminFeed, { KIND_LOOK } from './AdminFeed';
+import StatDetails, { type StatKind } from './StatDetails';
 
 const duration = (s: number, L: ReturnType<typeof useL>) => (
   s < 60 ? L(`${s} שניות`, `${s} sec`) : formatDuration(s / 60, L.lang)
@@ -31,6 +32,9 @@ export default function DashboardPanel({ sb, onOpen, suspects, dupes }: { sb: Su
   const [over, setOver] = useState<AdminOverview | null>(null);
   const [visits, setVisits] = useState<Visits | null>(null);
   const [range, setRange] = useState(7);
+  // the number that was clicked: its details, day by day
+  const [statOpen, setStatOpen] = useState<{ kind: StatKind; title: string } | null>(null);
+  const openStat = (kind: StatKind, title: string) => setStatOpen((o) => (o?.kind === kind ? null : { kind, title }));
   const [stats, setStats] = useState<RangeStats | null>(null);
   const [began, setBegan] = useState<string | null>(null);
   const [kind, setKind] = useState<AdminKind | null>(null);
@@ -116,13 +120,14 @@ export default function DashboardPanel({ sb, onOpen, suspects, dupes }: { sb: Su
         {!visits ? <p className="muted">{L('עוד אין נתונים.', 'No data yet.')}</p> : (
           <>
             <ul className="dash-numbers">
-              <li><b>{visits.visits.toLocaleString()}</b><span>{L('כניסות', 'Visits')}</span></li>
-              <li><b>{duration(visits.avgSeconds, L)}</b><span>{L('זמן ממוצע', 'Average time')}</span></li>
-              <li><b>{duration(visits.totalSeconds, L)}</b><span>{L('זמן כולל באתר', 'Total time')}</span></li>
-              <li><b>{visits.avgPages}</b><span>{L('דפים לכניסה', 'Pages per visit')}</span></li>
-              <li><b>{visits.signedIn.toLocaleString()}</b><span>{L('כניסות של מחוברים', 'Signed-in visits')}</span></li>
-              <li><b>{visits.signups.toLocaleString()}</b><span>{L('נרשמו בטווח', 'Signed up')}</span></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'visits'} onClick={() => openStat('visits', L('כניסות לפי יום', 'Visits by day'))}><b>{visits.visits.toLocaleString()}</b><span>{L('כניסות', 'Visits')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'avgSeconds'} onClick={() => openStat('avgSeconds', L('זמן ממוצע בכל יום', 'Average time by day'))}><b>{duration(visits.avgSeconds, L)}</b><span>{L('זמן ממוצע', 'Average time')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'totalSeconds'} onClick={() => openStat('totalSeconds', L('זמן כולל באתר בכל יום', 'Total time by day'))}><b>{duration(visits.totalSeconds, L)}</b><span>{L('זמן כולל באתר', 'Total time')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'avgPages'} onClick={() => openStat('avgPages', L('דפים לכניסה בכל יום', 'Pages per visit by day'))}><b>{visits.avgPages}</b><span>{L('דפים לכניסה', 'Pages per visit')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'signedIn'} onClick={() => openStat('signedIn', L('כניסות של מחוברים לפי יום', 'Signed-in visits by day'))}><b>{visits.signedIn.toLocaleString()}</b><span>{L('כניסות של מחוברים', 'Signed-in visits')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+              <li><button type="button" className="trust-card" aria-pressed={statOpen?.kind === 'signups'} onClick={() => openStat('signups', L('מי נרשם ומתי', 'Who signed up and when'))}><b>{visits.signups.toLocaleString()}</b><span>{L('נרשמו בטווח', 'Signed up')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
             </ul>
+            {statOpen && <StatDetails sb={sb} days={range} kind={statOpen.kind} title={statOpen.title} onClose={() => setStatOpen(null)} />}
             {visits.days.length > 1 && (
               <div className="dash-bars" role="img" aria-label={L('כניסות לפי יום', 'Visits by day')}>
                 {visits.days.map((d) => (

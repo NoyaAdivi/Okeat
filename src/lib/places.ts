@@ -1166,3 +1166,21 @@ export async function fetchAdminCertificates(sb: SupabaseClient): Promise<AdminC
   if (error) { if (/admin_certificates|function/i.test(error.message)) return null; throw error; }
   return (data ?? []) as AdminCertificate[];
 }
+
+// ---------- admin: the details behind the overview and insights numbers (migration 0066) ----------
+export interface StatDay {
+  day: string; visits: number; avgSeconds: number; totalSeconds: number; avgPages: number; signedIn: number; signups: number;
+  phone: number; computer: number; tablet: number;
+}
+export interface StatDays {
+  days: StatDay[];
+  sources: { day: string; source: string; visits: number }[];
+  users: { id: string; name: string | null; at: string }[];
+}
+
+/** days: 1 = today, 7 = a week... 0 = everything. null: the database does not have migration 0066 yet. */
+export async function fetchStatDays(sb: SupabaseClient, days: number): Promise<StatDays | null> {
+  const { data, error } = await sb.rpc('admin_stat_days', { p_days: days });
+  if (error) { if (/admin_stat_days|function/i.test(error.message)) return null; throw error; }
+  return data as StatDays;
+}

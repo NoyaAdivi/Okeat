@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import StatDetails, { type StatKind } from './StatDetails';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchInsights, type Insights } from '@/lib/places';
 import { NEED_LABELS, needLabel, type Need } from '@/lib/types';
@@ -49,6 +50,10 @@ export default function InsightsPanel({ sb }: { sb: SupabaseClient }) {
   const L = useL();
   const en = L.lang === 'en';
   const [range, setRange] = useState(7);
+  // the number that was clicked: its details open right under its own block
+  const [open, setOpen] = useState<{ kind: StatKind; title: string; where: 'cards' | 'sources' | 'devices' } | null>(null);
+  const toggle = (kind: StatKind, title: string, where: 'cards' | 'sources' | 'devices') => setOpen((o) => (o?.kind === kind ? null : { kind, title, where }));
+  const details = (where: 'cards' | 'sources' | 'devices') => open?.where === where && <StatDetails sb={sb} days={range} kind={open.kind} title={open.title} onClose={() => setOpen(null)} />;
   const [data, setData] = useState<Insights | null | undefined>(undefined);
 
   useEffect(() => {
@@ -98,10 +103,11 @@ export default function InsightsPanel({ sb }: { sb: SupabaseClient }) {
       {!data.counted && <p className="muted small">{L('מקורות ומכשירים נספרים מעכשיו, אחרי שהאתר המעודכן עלה. בעוד יום יומיים יהיו כאן נתונים.', 'Sources and devices are counted from now on, once the updated site is live. Data will show up within a day or two.')}</p>}
 
       <ul className="dash-numbers ins-compare">
-        <li><b>{data.visits.toLocaleString()}</b><span>{L('כניסות', 'Visits')}</span><Change now={data.visits} before={data.prevVisits} /></li>
-        <li><b>{data.signups.toLocaleString()}</b><span>{L('נרשמו', 'Signed up')}</span><Change now={data.signups} before={data.prevSignups} /></li>
-        <li><b>{data.visits ? `${Math.round((data.signups / data.visits) * 1000) / 10}%` : '0%'}</b><span>{L('מהכניסות נרשמו', 'of visits signed up')}</span></li>
+        <li><button type="button" className="trust-card" aria-pressed={open?.kind === 'visits'} onClick={() => toggle('visits', L('כניסות לפי יום', 'Visits by day'), 'cards')}><b>{data.visits.toLocaleString()}</b><span>{L('כניסות', 'Visits')}</span><Change now={data.visits} before={data.prevVisits} /><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+        <li><button type="button" className="trust-card" aria-pressed={open?.kind === 'signups'} onClick={() => toggle('signups', L('מי נרשם ומתי', 'Who signed up and when'), 'cards')}><b>{data.signups.toLocaleString()}</b><span>{L('נרשמו', 'Signed up')}</span><Change now={data.signups} before={data.prevSignups} /><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
+        <li><button type="button" className="trust-card" aria-pressed={open?.kind === 'conversion'} onClick={() => toggle('conversion', L('כמה מהכניסות נרשמו, לפי יום', 'Sign-up rate by day'), 'cards')}><b>{data.visits ? `${Math.round((data.signups / data.visits) * 1000) / 10}%` : '0%'}</b><span>{L('מהכניסות נרשמו', 'of visits signed up')}</span><small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small></button></li>
       </ul>
+      {details('cards')}
 
       <section className="dash-block">
         <h3>{L('מאיפה הגיעו', 'Where visits came from')}</h3>
@@ -109,13 +115,16 @@ export default function InsightsPanel({ sb }: { sb: SupabaseClient }) {
           <ul className="ins-bars">
             {data.sources.map((s) => (
               <li key={s.source}>
-                <span className="ins-label">{sourceName(s.source, en)}</span>
-                <span className="ins-track"><i style={{ inlineSize: `${(s.visits / sourceTop) * 100}%` }} /></span>
-                <b>{s.visits.toLocaleString()}</b>
+                <button type="button" className="ins-bar-btn" aria-pressed={open?.kind === `source:${s.source}`} onClick={() => toggle(`source:${s.source}`, L(`כניסות מ${sourceName(s.source, en)}, לפי יום`, `Visits from ${sourceName(s.source, en)} by day`), 'sources')}>
+                  <span className="ins-label">{sourceName(s.source, en)}</span>
+                  <span className="ins-track"><i style={{ inlineSize: `${(s.visits / sourceTop) * 100}%` }} /></span>
+                  <b>{s.visits.toLocaleString()}</b>
+                </button>
               </li>
             ))}
           </ul>
         )}
+        {details('sources')}
       </section>
 
       <section className="dash-block">
@@ -126,14 +135,18 @@ export default function InsightsPanel({ sb }: { sb: SupabaseClient }) {
               const n = data.devices.find((d) => d.device === k)?.visits ?? 0;
               return (
                 <li key={k}>
-                  <span aria-hidden="true">{deviceLook[k][0]}</span>
-                  <b>{Math.round((n / deviceTotal) * 100)}%</b>
-                  <span>{deviceLook[k][1]} · {n.toLocaleString()}</span>
+                  <button type="button" className="ins-device-btn" aria-pressed={open?.kind === `device:${k}`} onClick={() => toggle(`device:${k}`, L(`כניסות מ${deviceLook[k][1]}, לפי יום`, `${deviceLook[k][1]} visits by day`), 'devices')}>
+                    <span aria-hidden="true">{deviceLook[k][0]}</span>
+                    <b>{Math.round((n / deviceTotal) * 100)}%</b>
+                    <span>{deviceLook[k][1]} · {n.toLocaleString()}</span>
+                    <small className="trust-card-more">{L('לפירוט ←', 'Details ←')}</small>
+                  </button>
                 </li>
               );
             })}
           </ul>
         )}
+        {details('devices')}
       </section>
 
       <section className="dash-block">
