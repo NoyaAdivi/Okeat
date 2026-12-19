@@ -9,6 +9,7 @@ import {
 import { levelInfo, levelText, needLabel, type Level, type Need } from '@/lib/types';
 import { friendly } from '@/lib/errors';
 import { useL } from './LangProvider';
+import GoogleLink from './GoogleLink';
 
 type L = ReturnType<typeof useL>;
 
@@ -85,6 +86,7 @@ export function PendingClaimsPanel({ sb, items, onChanged }: { sb: SupabaseClien
             </details>
           </div>
           <div className="acts">
+            <GoogleLink name={c.placeName} address={c.address} />
             <button type="button" className="btn small" disabled={busy === c.id} onClick={() => decide(c.id, true)}>{L('✓ אישור מנהל', '✓ Admin approve')}</button>
             <button type="button" className="btn small ghost danger" disabled={busy === c.id} onClick={() => decide(c.id, false)}>{L('לא נכון, להסיר', 'Wrong, remove')}</button>
           </div>
@@ -210,6 +212,7 @@ export default function TrustPanel({ sb }: { sb: SupabaseClient }) {
                       <span className={`trust-status ${st.cls}`}>{st.emoji} {L(st.he, st.en)}</span>
                       <Link href={`/map?place=${c.placeId}`}><b>{c.placeName}</b></Link>
                       {c.address && <small className="muted">{c.address}</small>}
+                      <GoogleLink name={c.placeName} address={c.address} />
                     </div>
                     <div className="small">{what(c.need, c.level, L)} {c.certificate && <span className="trust-tag">📜 {L('יש תעודה', 'Certificate')}</span>}</div>
                     <div className="small"><b>{howText(c, L)}</b>{c.decidedAt && <> · {when(c.decidedAt, L)}</>}</div>

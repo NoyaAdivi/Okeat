@@ -7,6 +7,7 @@ import { fetchInsights, type Insights } from '@/lib/places';
 import { NEED_LABELS, needLabel, type Need } from '@/lib/types';
 import { cuisineLabel } from '@/lib/cuisine';
 import { useL } from './LangProvider';
+import GoogleLink from './GoogleLink';
 
 /** Friendly names for the sites people come from. Anything else is shown by its own name. */
 const SOURCES: [RegExp, string, string][] = [
@@ -181,6 +182,7 @@ export default function InsightsPanel({ sb }: { sb: SupabaseClient }) {
             {data.places.map((p) => (
               <li key={p.id}>
                 <Link href={`/map?place=${p.id}`}><b>{p.name}</b>{p.address && <small>{p.address}</small>}</Link>
+                <GoogleLink name={p.name} address={p.address} />
                 <span>{L(`${p.views.toLocaleString()} צפיות`, `${p.views.toLocaleString()} views`)}</span>
               </li>
             ))}

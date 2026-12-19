@@ -4,6 +4,7 @@ import { LEVELS, levelText, needLetter, type PendingClaim } from '@/lib/types';
 import { useL } from './LangProvider';
 import { NEED_CLASS } from '@/lib/claims';
 import { ago, formatMeters } from '@/lib/geo';
+import GoogleLink from './GoogleLink';
 
 interface Props {
   signedIn: boolean;
@@ -15,9 +16,11 @@ interface Props {
   onAdd: () => void;
   /** Admins: approve at once, without waiting for three people. */
   onAdminApprove?: (claimId: string) => void;
+  /** In the admin area: a Google search next to each place */
+  showGoogle?: boolean;
 }
 
-export default function CommunityQueue({ signedIn, items, loading, onSignIn, onVote, onShow, onAdd, onAdminApprove }: Props) {
+export default function CommunityQueue({ signedIn, items, loading, onSignIn, onVote, onShow, onAdd, onAdminApprove, showGoogle = false }: Props) {
   const L = useL();
   const lang = L.lang;
   const intro = (
@@ -77,6 +80,7 @@ export default function CommunityQueue({ signedIn, items, loading, onSignIn, onV
                   <button type="button" className="btn small admin-ok" onClick={() => onAdminApprove(q.claim_id)}><span aria-hidden="true">🛡️</span> {L('אישור מנהל', 'Admin approve')}</button>
                 )}
                 <button type="button" className="link" onClick={() => onShow(q.place_id)}>{L('הצגה במפה', 'Show on the map')}</button>
+                {showGoogle && <GoogleLink name={q.place_name} />}
               </div>
             </li>
           );

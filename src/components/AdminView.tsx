@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { decideSuggestion, fetchPendingSuggestions, type PlaceSuggestion, fetchDuplicatePairs, fetchSuspects, fetchQueue, vote, fetchAdminOverview, type AdminOverview, fetchAdminPendingClaims, type AdminPendingClaim } from '@/lib/places';
 import TrustPanel, { PendingClaimsPanel } from './TrustPanel';
+import GoogleLink from './GoogleLink';
 import { useRouter } from 'next/navigation';
 import { RAMAT_GAN } from '@/lib/geo';
 import type { PendingClaim } from '@/lib/types';
@@ -226,6 +227,7 @@ export default function AdminView() {
                 onAdminApprove={admin ? (id) => act(async () => { await moderateClaim(sb, id, true); setCommunity((c) => c.filter((x) => x.claim_id !== id)); }) : undefined}
                 onShow={(placeId) => router.push(`/map?place=${placeId}`)}
                 onAdd={() => router.push('/map?add=1')}
+                showGoogle
               />
             )}
             {tab === 'home' && admin && <DashboardPanel sb={sb} onOpen={openTab} suspects={suspects} dupes={dupes} />}
@@ -248,6 +250,7 @@ export default function AdminView() {
                   <Link href={`/map?place=${p.place_id}`}><b>{p.place_name}</b></Link>
                 </div>
                 <div className="acts">
+                  <GoogleLink name={p.place_name} />
                   <button type="button" className="btn small" onClick={() => act(() => moderatePhoto(sb, p, true))}>{L('אישור', 'Approve')}</button>
                   <button type="button" className="btn small ghost danger" onClick={() => act(() => moderatePhoto(sb, p, false))}>{L('הסרה', 'Remove')}</button>
                 </div>
@@ -269,6 +272,7 @@ export default function AdminView() {
                   <small className="muted">{L(`${r.reports} דיווחים`, `${r.reports} reports`)}</small>
                 </div>
                 <div className="acts">
+                  <GoogleLink name={r.place_name} />
                   <button type="button" className="btn small ghost danger" onClick={() => act(() => deleteReview(sb, r.place_id, r.user_id))}>{L('מחיקת הביקורת', 'Delete review')}</button>
                   <button type="button" className="btn small" onClick={() => act(() => dismissReviewReports(sb, r))}>{L('הביקורת בסדר', 'Review is fine')}</button>
                 </div>
@@ -290,7 +294,7 @@ export default function AdminView() {
                 <div className="acts">
                   <button type="button" className="btn small" onClick={() => act(() => decideSuggestion(sb, s.id, true))}>{L('אישור', 'Approve')}</button>
                   <button type="button" className="btn small ghost danger" onClick={() => act(() => decideSuggestion(sb, s.id, false))}>{L('דחייה', 'Reject')}</button>
-                  {admin && <AdminPlaceTools sb={sb} id={s.placeId} name={s.name} onChanged={load} onError={setError} />}
+                  {admin ? <AdminPlaceTools sb={sb} id={s.placeId} name={s.name} onChanged={load} onError={setError} /> : <GoogleLink name={s.name} />}
                 </div>
               </div>
             ))}
@@ -304,7 +308,7 @@ export default function AdminView() {
                   <div className="muted small">{p.reports === 0 ? L('מי שהוסיף/ה את המקום ערך/ה אותו', 'Edited by the person who added it') : L(`${p.reports} דיווחים`, `${p.reports} reports`)}{p.reasons?.length ? ': ' + p.reasons.join(' · ') : ''}</div>
                 </div>
                 <div className="acts">
-                  {admin && <AdminPlaceTools sb={sb} id={p.id} name={p.name} address={p.address} onChanged={load} onError={setError} />}
+                  {admin ? <AdminPlaceTools sb={sb} id={p.id} name={p.name} address={p.address} onChanged={load} onError={setError} /> : <GoogleLink name={p.name} address={p.address} />}
                   <button type="button" className="btn small" onClick={() => act(() => moderatePlace(sb, p.id, false))}>{L('✓ המקום בסדר, טופל', '✓ Fine, handled')}</button>
                   {!admin && <button type="button" className="btn small ghost danger" onClick={() => act(() => moderatePlace(sb, p.id, true))}>{L('הסרה', 'Remove')}</button>}
                 </div>
@@ -324,6 +328,7 @@ export default function AdminView() {
                     </div>
                   </div>
                   <div className="acts">
+                    <GoogleLink name={c.placeName} />
                     <button type="button" className="btn small" onClick={() => act(() => moderateClaim(sb, c.id, true))}>{L('נכון', 'Correct')}</button>
                     <button type="button" className="btn small ghost danger" onClick={() => act(() => moderateClaim(sb, c.id, false))}>{L('לא נכון, להסיר', 'Wrong, remove')}</button>
                   </div>
@@ -344,6 +349,7 @@ export default function AdminView() {
                   <div className="muted small">{L('בדקו שהקוד באמת מופיע בקישור, ושזה העמוד הרשמי של העסק.', 'Check that the code really appears at the link, and that it is the business’s official page.')}</div>
                 </div>
                 <div className="acts">
+                  <GoogleLink name={o.placeName} />
                   <button type="button" className="btn small" onClick={() => act(() => decideOwnership(sb, o.id, true))}>{L('אישור', 'Approve')}</button>
                   <button type="button" className="btn small ghost danger" onClick={() => act(() => decideOwnership(sb, o.id, false))}>{L('דחייה', 'Reject')}</button>
                 </div>
