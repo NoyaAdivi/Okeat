@@ -102,7 +102,7 @@ export default function FilterBar({ filter, openNow, onFilter, onOpenNow, cuisin
           </div>
       {more && (
         <>
-        <p className="allergy-note">{L('המידע לא מחליף בדיקה. באלרגיה תמיד שאלו במקום לפני שאוכלים.', 'This does not replace checking. With an allergy, always ask on site before eating.')}</p>
+        <p className="allergy-note">{L('באלרגיה, תמיד לוודא במקום.', 'With allergies, always check on site.')}</p>
         <div className="chips extra-chips">
           {EXTRA_NEEDS.map((n) => (
             <button key={n} type="button" className={`chip ${NEED_CLASS[n]}`} aria-pressed={(filter[n] ?? null) !== null} onClick={() => toggle(n)}>

@@ -2452,10 +2452,19 @@ pre{max-width:100%;overflow-x:auto}
 .trust-events li { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
 .trust-more { margin: 10px auto; display: block; }
 
-/* "More kinds": one group at a time, chosen from a short row of tabs */
+/* "More filters" panel: one size for every small button and a short, quiet note */
+.filters-more { gap: 10px; }
+.filters-more .food-groups { gap: 8px; margin-top: 0; }
 .food-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.food-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; transition: background .2s, box-shadow .2s; }
+.food-tabs button, .filters-more .food-groups .cuisine, .filters-more .chips .chip, .filters-more .extra-chips .chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 11px; border: 0; border-radius: 999px;
+  font: inherit; font-size: 0.8125rem; font-weight: 600; line-height: 1.2; color: var(--ink); cursor: pointer;
+}
+.filters-more .food-groups .cuisine .ce, .filters-more .extra-chips .chip > span[aria-hidden="true"], .filters-more .chips .chip > span[aria-hidden="true"] { font-size: 0.9375rem; line-height: 1; }
+.food-tabs button { background: var(--surface); transition: background .2s, box-shadow .2s; }
 .food-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--peach-deep) 20%, var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--peach-deep) 45%, transparent); }
 .food-tabs button b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--peach-deep); color: #fff; font-size: 0.6875rem; line-height: 18px; text-align: center; }
 .food-tabs button:focus-visible { outline: 2px solid var(--peach-deep); outline-offset: 2px; }
-.food-groups .food-group { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.filters-more .food-groups .food-group { padding: 8px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.filters-more .chips, .filters-more .extra-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.filters-more .allergy-note { margin: 0; font-size: 0.75rem; }
