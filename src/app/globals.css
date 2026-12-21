@@ -2483,6 +2483,9 @@ pre{max-width:100%;overflow-x:auto}
 .info-chip > span[aria-hidden="true"] { font-size: 0.9375rem; line-height: 1; }
 .more-info { margin-top: 8px; }
 .more-info-title { margin: 8px 0 4px; font-size: 0.8125rem; }
+/* four main ones in one line, allergies in two lines of three */
+.add-info .add-info-row { gap: 4px; }
+.add-info .info-chip { gap: 3px; padding-inline: 6px; font-size: 0.75rem; white-space: nowrap; }
 
 /* Kids and pregnancy: a soft sky blue of their own */
 :root { --family: #4F86C0; --family-soft: #E1EDFA; }
