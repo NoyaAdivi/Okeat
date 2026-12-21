@@ -1742,6 +1742,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .app[data-place="open"] .panel-body { padding-top: 0; }
   .app[data-place="open"] .detail-top { top: 0; margin-top: 0; padding-block: 10px 8px; }
 }
+/* computer: same here, and the scalloped edge stays above the bar */
+@media (min-width: 761px) {
+  .app[data-place="open"] .panel-head { z-index: 4; }
+  .app[data-place="open"] .panel-body { padding-top: 0; }
+  .app[data-place="open"] .detail-top { top: 0; margin-top: 0; min-height: 68px; padding-block: 18px 10px; }
+  .app[data-place="open"] .place-tabs { top: 67px; }
+}
 
 .dist-from { display: block; margin-top: 1px; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 
@@ -2468,6 +2475,14 @@ pre{max-width:100%;overflow-x:auto}
 .filters-more .food-groups .food-group { padding: 8px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .filters-more .chips, .filters-more .extra-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .filters-more .allergy-note { margin: 0; font-size: 0.75rem; }
+
+/* "Know something about this place?": same small buttons as in the filters */
+.add-info { padding: 12px 14px; }
+.add-info-row, .more-info .add-info-row { gap: 6px; margin-top: 6px; }
+.info-chip { gap: 5px; min-height: 30px; padding: 4px 11px; font-size: 0.8125rem; line-height: 1.2; }
+.info-chip > span[aria-hidden="true"] { font-size: 0.9375rem; line-height: 1; }
+.more-info { margin-top: 8px; }
+.more-info-title { margin: 8px 0 4px; font-size: 0.8125rem; }
 
 /* Kids and pregnancy: a soft sky blue of their own */
 :root { --family: #4F86C0; --family-soft: #E1EDFA; }
