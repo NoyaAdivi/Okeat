@@ -2644,3 +2644,12 @@ a.change-place:hover { color: var(--peach-deep); text-decoration: underline; }
 .cert-sure .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .cert-done { margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: var(--vegan-soft); font-size: 0.875rem; }
 .trust-acts { margin-top: 6px; }
+
+/* ---------- the list stays below the scalloped edge while scrolling ---------- */
+/* the edge is drawn above the list, and rows fade out just before they reach it,
+   so no text peeks over or between the scallops */
+.panel-head { z-index: 2; }
+.app:not([data-place="open"]) .panel-body {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 10px, #000 20px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 10px, #000 20px);
+}
