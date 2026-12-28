@@ -12,11 +12,19 @@ export const SITE = {
 /** Where Okeat was featured. Each text is [Hebrew, English]. */
 export const PRESS = [
   {
+    id: 'r13',
+    outlet: ['רשת 13', 'Reshet 13'],
+    kind: ['📺 ראיון חי בטלוויזיה', '📺 Live TV interview'],
+    title: ['ב״פותחים יום״ עם ירדן הראל ואלעד זוהר: הווייז של המסעדות', 'On "Potchim Yom" with Yarden Harel and Elad Zohar: the Waze of restaurants'],
+    cta: ['לצפייה בראיון', 'Watch the interview'],
+    href: 'https://noyaadivi.github.io/noya-website/#press',
+  },
+  {
     id: 'kan',
     outlet: ['כאן 11', 'Kan 11'],
     kind: ['📺 ראיון חי בטלוויזיה', '📺 Live TV interview'],
     title: ['בתוכנית של שרון ואורי: איך נולד Okeat ואיך הוא נבנה', "On Sharon and Ori's show: how Okeat started and how it was built"],
-    cta: ['לצפייה בקטע', 'Watch the clip'],
+    cta: ['לצפייה בראיון', 'Watch the interview'],
     href: 'https://noyaadivi.github.io/noya-website/#press',
   },
   {

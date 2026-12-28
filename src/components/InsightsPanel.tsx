@@ -17,6 +17,7 @@ const SOURCES: [RegExp, string, string][] = [
   [/(^|\.)mako\.co\.il$/, 'mako', 'mako'],
   [/(^|\.)israelhayom\.co\.il$/, 'ישראל היום', 'Israel Hayom'],
   [/(^|\.)kan\.org\.il$/, 'כאן', 'Kan'],
+  [/(^|\.)13tv\.co\.il$/, 'רשת 13', 'Reshet 13'],
   [/(^|\.)(facebook\.com|fb\.com|fb\.me)$/, 'פייסבוק', 'Facebook'],
   [/(^|\.)instagram\.com$|^instagram$|^ig$/, 'אינסטגרם', 'Instagram'],
   [/(^|\.)linkedin\.com$|^lnkd\.in$|^linkedin$/, 'לינקדאין', 'LinkedIn'],
