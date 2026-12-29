@@ -41,7 +41,7 @@ import { knownArea } from '@/lib/areas';
 import { closeName, exactTown, expandShort, normalize, matchTowns, townsReady, preloadTowns, splitStreetTown, stripSettlementWord, switchKeyboard, type TownMatch } from '@/lib/townSearch';
 import { fetchMatching, forgetPoints, logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
 import { isCityName, looksLikeAddress } from '@/lib/checks';
-import { parseSearch as parse } from '@/lib/smartSearch';
+import { namesOf, parseSearch as parse, understood } from '@/lib/smartSearch';
 import DisplayToggles from './DisplayToggles';
 import { useL } from './LangProvider';
 import type { FocusRequest, RouteLine } from './MapView';
@@ -295,9 +295,11 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   useEffect(() => {
     if (typing && !townsLoaded) townsReady().then(() => setTownsLoaded(true)).catch(() => undefined);
   }, [typing, townsLoaded]);
+  // Places by their exact name, so typing one always finds it.
+  const [byName, setByName] = useState<Map<string, MapPoint[]>>(() => new Map());
   const parseSearch = useCallback(
-    (text: string) => parse(text, (name) => (areaSpots[name] || knownArea(name) ? 2 : townsLoaded ? 1 + (exactTown(name)?.size ?? -1) : 0)),
-    [townsLoaded, areaSpots],
+    (text: string) => understood(text, parse(text, (name) => (areaSpots[name] || knownArea(name) ? 2 : townsLoaded ? 1 + (exactTown(name)?.size ?? -1) : 0)), byName),
+    [townsLoaded, areaSpots, byName],
   );
   const heard = useMemo(() => parseSearch(debouncedQuery), [debouncedQuery, parseSearch]);
   const openFilter = openNow || heard.openNow;
@@ -374,7 +376,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   useEffect(() => {
     if (!points) return;
     let cancelled = false;
-    fetchMapPoints(sb, NO_FILTER).then((all) => { if (!cancelled && all.length) setFoods(foodsWithPlaces(all)); }).catch(() => undefined);
+    fetchMapPoints(sb, NO_FILTER).then((all) => { if (!cancelled && all.length) { setFoods(foodsWithPlaces(all)); setByName(namesOf(all)); } }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [sb, points === null, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [familyReady, setFamilyReady] = useState(false);

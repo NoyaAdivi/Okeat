@@ -1,6 +1,8 @@
 // What a typed search means: "מסעדה פרסית כשרה בחולון" is Persian food, kosher, in Holon.
 // Anything that isn't a known word stays a search by name.
 
+import { matchesAnyCuisine } from './cuisine.ts';
+import type { MapPoint } from './types';
 import { editDistance, expandShort, normalize } from './townSearch.ts';
 
 export interface SmartSearch {
@@ -30,12 +32,12 @@ const FOOD_WORDS: Record<string, string[]> = {
   schnitzel: ['שניצל', 'שניצלים', 'שניצלייה', 'schnitzel'],
   falafel: ['פלאפל', 'פלאפלים', 'falafel'],
   hummus: ['חומוס', 'חומוסיה', 'חומוסייה', 'חומוסיות', 'hummus', 'humus'],
-  shawarma: ['שווארמה', 'שוארמה', 'שוורמה', 'שווארמיה', 'shawarma', 'shwarma'],
+  shawarma: ['דונר', 'דונר קבב', 'שווארמה', 'שוארמה', 'שוורמה', 'שווארמיה', 'shawarma', 'shwarma'],
   sabich: ['סביח', 'sabich'],
-  skewers: ['שיפודים', 'שיפוד', 'שיפודיה', 'שיפודייה', 'קבב', 'קבבים', 'skewers', 'kebab'],
+  skewers: ['שישליק', 'שיפודים', 'שיפוד', 'שיפודיה', 'שיפודייה', 'קבב', 'קבבים', 'skewers', 'kebab'],
   burekas: ['בורקס', 'בורקסים', 'burekas', 'bourekas'],
   shakshuka: ['שקשוקה', 'shakshuka'],
-  sandwich: ['כריך', 'כריכים', 'סנדוויץ', 'סנדוויצים', 'סנדביץ', 'טוסט', 'טוסטים', 'sandwich', 'sandwiches', 'toast'],
+  sandwich: ['כריך', 'כריכים', 'סנדוויץ', 'סנדוויצים', 'סנדויץ', 'סנדויצים', 'סנדביץ', 'סנדביצים', 'טוסט', 'טוסטים', 'sandwich', 'sandwiches', 'toast'],
   bagel: ['בייגל', 'בייגלים', 'bagel', 'bagels'],
   salad: ['סלט', 'סלטים', 'salad', 'salads'],
   poke: ['פוקי', 'פוקה', 'poke', 'poke bowl'],
@@ -50,9 +52,9 @@ const FOOD_WORDS: Record<string, string[]> = {
   bakery: ['מאפה', 'מאפים', 'מאפיה', 'מאפייה', 'מאפיות', 'קונדיטוריה', 'לחם', 'bakery', 'bakeries'],
   dessert: ['קינוח', 'קינוחים', 'מתוק', 'מתוקים', 'עוגה', 'עוגות', 'dessert', 'desserts', 'cake', 'cakes'],
   ice_cream: ['גלידה', 'גלידות', 'גלידריה', 'גלידרייה', 'גלידריות', 'ice cream', 'gelato'],
-  chocolate: ['שוקולד', 'chocolate'],
-  waffle: ['וופל', 'וופלים', 'קרפ', 'waffle', 'waffles', 'crepe', 'crepes'],
-  juice: ['מיץ', 'מיצים', 'שייק', 'שייקים', 'juice', 'smoothie', 'smoothies'],
+  chocolate: ['שוקולד', 'שוקולטרי', 'שוקולטרייה', 'chocolate'],
+  waffle: ['ופל', 'ופלים', 'וואפל', 'וופל', 'וופלים', 'קרפ', 'waffle', 'waffles', 'crepe', 'crepes'],
+  juice: ['סמוזי', 'סמוטי', 'מיץ', 'מיצים', 'שייק', 'שייקים', 'juice', 'smoothie', 'smoothies'],
   bar: ['בר', 'ברים', 'פאב', 'פאבים', 'בירה', 'bar', 'pub', 'beer'],
   middle_eastern: [...adj('מזרחי'), 'מזרח תיכוני', 'middle eastern'],
   lebanese: [...adj('לבנוני'), 'lebanese'],
@@ -62,7 +64,7 @@ const FOOD_WORDS: Record<string, string[]> = {
   iraqi: [...adj('עיראקי', 'עירקי'), 'קובה', 'iraqi', 'kubbeh'],
   kurdish: [...adj('כורדי'), 'kurdish'],
   persian: [...adj('פרסי', 'איראני'), 'persian', 'iranian'],
-  yemeni: [...adj('תימני'), 'גחנון', 'מלאווח', 'yemeni', 'yemenite', 'jachnun'],
+  yemeni: [...adj('תימני'), 'גחנון', 'מלאווח', 'מלוואח', 'מלווח', 'yemeni', 'yemenite', 'jachnun'],
   tripolitan: [...adj('טריפוליטאי', 'לובי'), 'libyan'],
   tunisian: [...adj('תוניסאי', 'טוניסאי'), 'tunisian'],
   ethiopian: [...adj('אתיופי'), 'אינגרה', 'ethiopian'],
@@ -75,8 +77,8 @@ const FOOD_WORDS: Record<string, string[]> = {
   french: [...adj('צרפתי'), 'ביסטרו', 'french', 'bistro'],
   spanish: [...adj('ספרדי'), 'טאפאס', 'spanish', 'tapas'],
   greek: [...adj('יווני'), 'greek'],
-  turkish: [...adj('טורקי', 'תורכי'), 'turkish'],
-  american: [...adj('אמריקאי', 'אמריקני'), 'american'],
+  turkish: [...adj('טורקי', 'תורכי'), 'לחמעגון', 'לחמגון', 'turkish'],
+  american: [...adj('אמריקאי', 'אמריקני'), 'הוט דוג', 'נקניקיות', 'hot dog', 'american'],
   mexican: [...adj('מקסיקני', 'מקסיקאי'), 'טאקו', 'בוריטו', 'mexican', 'taco', 'tacos', 'burrito'],
   argentinian: [...adj('ארגנטינאי'), 'argentinian'],
   asian: [...adj('אסייתי', 'אסיאתי', 'אסיתי'), 'נודלס', 'asian', 'noodles'],
@@ -89,19 +91,35 @@ const FOOD_WORDS: Record<string, string[]> = {
   healthy: ['בריא', 'בריאה', 'בריאים', 'בריאות', 'healthy'],
 };
 
+// Dishes: first the places with the word in their name, and when there are none, the kind of kitchen that makes them.
+const DISHES: Record<string, string[]> = {
+  italian: ['לזניה', 'ניוקי', 'ריזוטו', 'רביולי', 'lasagna', 'gnocchi', 'risotto', 'ravioli'],
+  thai: ['פאד', 'pad'], indian: ['קארי', 'סמוסה', 'curry'], chinese: ['דים סאם', 'באן', 'dim sum'],
+  japanese: ['אודון', 'סשימי', 'udon', 'sashimi'], mexican: ['נאצוס', 'קסדייה', 'nachos', 'quesadilla'],
+  chicken: ['כנפיים', 'פרגית', 'פרגיות', 'wings'], fish: ['סלמון', 'טונה', 'salmon'], meat: ['אסאדו', 'אנטריקוט', 'פילה', 'asado'],
+  tripolitan: ['חריימה', 'מפרום'], moroccan: ['קוסקוס', 'טאגין', 'couscous'], greek: ['סובלקי', 'גירוס', 'souvlaki', 'gyros'],
+  dessert: ['סופגניה', 'סופגניות', 'דונאטס', 'דונאט', 'טירמיסו', 'פנקייק', 'פנקייקים', 'עוגיות', 'עוגת', 'מלבי', 'pancakes', 'donuts', 'cookies'],
+  bakery: ['קרואסון', 'קרואסונים', 'בגט', 'חלה', 'חלות', 'croissant'], ice_cream: ['יוגורט', 'סורבה', 'yogurt'],
+  bar: ['קוקטייל', 'קוקטיילים', 'יינות', 'cocktails'],
+};
+const DISH_FOOD = new Map<string, string>();
+for (const [food, words] of Object.entries(DISHES)) for (const w of words) DISH_FOOD.set(normalize(w), food);
+
 const FOODS = new Map<string, string>();
 for (const [food, words] of Object.entries(FOOD_WORDS)) for (const w of words) FOODS.set(normalize(w), food);
 
 /** The kind of food a word (or a few) names. "והודית" and "הפרסית" count too. */
 function foodOf(words: string[]): string | null {
   const w = normalize(words.join(' '));
-  return FOODS.get(w) ?? (/^[הו]/.test(w) ? FOODS.get(w.slice(1)) : undefined) ?? null;
+  // "הלובי" is a lobby, not Libyan food
+  if (w === 'הלובי') return null;
+  return FOODS.get(w) ?? (/^[הול]/.test(w) ? FOODS.get(w.slice(1)) : undefined) ?? null;
 }
 
 const NEED_WORDS: [RegExp, string, number?][] = [
   [/(?:גלוטן פרי|[הו]?(?:ללא|בלי|נטול|נטולת|נטולי)[ -]גלוטן|ו?ל?צליאק(?:ים|ית)?|gluten[ -]free|celiac|coeliac)/i, 'gluten_free'],
   [/(?:[הו]?(?:כשר|כשרה|כשרים|כשרות) )?(?:בד["״']{0,2}[צץ]|badatz)/i, 'kosher', 3],
-  [/(?:[הו]?(?:כשר|כשרה|כשרים|כשרות) )?(?:ל?מהדרין|mehadrin)/i, 'kosher', 2],
+  [/(?:[הו]?(?:כשר|כשרה|כשרים|כשרות) )?(?:ל?מהדרין|גלאט|mehadrin|glatt)(?: (?:כשר|כשרה|kosher))?/i, 'kosher', 2],
   [/(?:[הוש]?(?:כשר|כשרה|כשרים|כשרות)|kosher)/i, 'kosher', 0],
   [/(?:[הוש]?(?:טבעוני|טבעונית|טבעוניים|טבעונים|טבעוניות)|vegan)/i, 'vegan'],
   [/(?:[הוש]?(?:צמחוני|צמחונית|צמחוניים|צמחונים|צמחוניות)|vegetarian|veggie)/i, 'vegetarian'],
@@ -114,12 +132,15 @@ const OPEN = /(^|\s)(?:ש?פתוח(?:ה|ים|ות)?(?: עכשיו| כרגע| ה�
 /** Words that say nothing about which place is meant. */
 const FILLER = new Set(('בא לי לנו באלי רוצה רוצים מחפש מחפשת מחפשים אני אנחנו איפה יש מקום מקומות מסעדה מסעדת מסעדות לאכול אוכל מטבח משהו ' +
   'הכי טוב טובה טובים טובות מומלץ מומלצת מומלצות טעים טעימה טעימים קרוב קרובה קרובים קרובות ליד לידי אליי אלי בסביבה באזור כאן פה עם של ' +
-  'i want looking for a the best good restaurant restaurants place places somewhere to eat food near me nearby in').split(' ').map(normalize));
+  'או אפשר מה תביא תביאי תראה תראי תן תני תמצא תמצאי רעב רעבה רעבים המלצה המלצות מומלצים כל בבקשה ' +
+  'i want or show me find looking for a the best good restaurant restaurants place places somewhere to eat food near me nearby in').split(' ').map(normalize));
 /** Alone, these mean "show me everything". */
-const EVERYTHING = new Set(['מסעדה', 'מסעדות', 'אוכל', 'restaurant', 'restaurants', 'food'].map(normalize));
+const EVERYTHING = new Set(['מסעדה', 'מסעדות', 'אוכל', 'לאכול', 'רעב', 'רעבה', 'המלצות', 'restaurant', 'restaurants', 'food'].map(normalize));
 
 /** The kinds of food in these words, or null when some word is not about food. */
 function onlyFood(words: string[]): string[] | null {
+  // "קפה קפה" is the name of a chain
+  if (words.some((w, i) => i > 0 && w === words[i - 1])) return null;
   const foods: string[] = [];
   for (let i = 0; i < words.length;) {
     let step = 0;
@@ -131,7 +152,8 @@ function onlyFood(words: string[]): string[] | null {
     if (!step) return null;
     i += step;
   }
-  return foods;
+  // "סושי בר", "בר בורגר": the food, not every bar
+  return foods.length > 1 ? foods.filter((f) => f !== 'bar') : foods;
 }
 
 /** How sure a name is a town: 0 not one, 1 a village, 2 a town, a city or a known area. */
@@ -139,8 +161,9 @@ export type IsTown = (name: string) => number;
 
 /** "פיצה בדיזנגוף 50 תל אביב", "סושי בדיזנגוף תל אביב": food, and then a street. */
 function findAddress(words: string[], heard: boolean, isTown: IsTown) {
-  let i = 0;
-  while (i < words.length && onlyFood(words.slice(0, i + 1))) i++;
+  // as many words as are about food ("בית" alone is not, "בית קפה" is)
+  let i = words.length;
+  while (i > 0 && !onlyFood(words.slice(0, i))) i--;
   const tail = words.slice(i);
   if (tail.length < 2 || (!heard && !onlyFood(words.slice(0, i))?.length)) return null;
   const near = /^ב[א-ת]/.test(tail[0]);
@@ -223,7 +246,7 @@ export function parseSearch(text: string, isTown: IsTown = () => 0): SmartSearch
   if (foods?.length) {
     out.foods = foods;
     out.rest = '';
-  } else if (foods && (heard || town || words.length === 1 && EVERYTHING.has(normalize(words[0])))) {
+  } else if (foods && (heard || town || words.some((w) => EVERYTHING.has(normalize(w))))) {
     out.rest = '';
   } else {
     out.rest = withoutFiller(words).join(' ');
@@ -234,6 +257,11 @@ export function parseSearch(text: string, isTown: IsTown = () => 0): SmartSearch
     out.orFoods = onlyFood(words.slice(0, n)) ?? [];
   }
   if (!out.city) out.whole = out.rest;
+  if (!out.foods.length && !out.orFoods.length && out.rest) {
+    const left = out.rest.split(' ').filter((w) => !FILLER.has(normalize(w)));
+    const dish = DISH_FOOD.get(normalize(left.join(' '))) ?? DISH_FOOD.get(normalize(left[0] ?? ''));
+    if (dish && left.length <= 3) out.orFoods = [dish];
+  }
   return out;
 }
 
@@ -241,10 +269,12 @@ export function parseSearch(text: string, isTown: IsTown = () => 0): SmartSearch
 export function nameFits(name: string, text: string): boolean {
   const q = normalize(text);
   if (!q) return true;
-  const n = normalize(name);
-  if (n.includes(q)) return true;
+  const n = normalize(/["״'׳-]/.test(name) ? expandShort(name) : name);
+  // a short text only from the start of a word: "יין" is not "בניין"
+  if (q.length <= 3 ? new RegExp(`(?:^|\\s)[הוב]?${q.replace(/[^\p{L}\p{N} ]/gu, '.')}`, 'u').test(n) : n.includes(q)) return true;
   const words = q.split(' ');
-  if (words.length < 2) return false;
+  // "קפה קפה" needs the word twice
+  if (words.length < 2 || new Set(words).size < words.length) return false;
   const parts = n.split(' ');
   return words.every((w) => parts.some((p) => p.startsWith(w) || (p.length > 3 && /^[הו]/.test(p) && p.slice(1) === w)));
 }
@@ -260,4 +290,26 @@ export function nameAlmostFits(name: string, text: string): boolean {
     const allowed = w.length >= 7 ? 2 : 1;
     return Math.abs(p.length - w.length) <= allowed && editDistance(w, p) <= allowed;
   }));
+}
+
+export function namesOf(points: MapPoint[]): Map<string, MapPoint[]> {
+  const out = new Map<string, MapPoint[]>();
+  for (const p of points) {
+    const n = normalize(p.name);
+    const list = out.get(n);
+    if (list) list.push(p); else out.set(n, [p]);
+  }
+  return out;
+}
+
+/** When the text is exactly the name of a place that this reading would leave out, it is a search for that name. */
+export function understood(text: string, s: SmartSearch, byName: Map<string, MapPoint[]>): SmartSearch {
+  if (!s.needs.length && !s.city && !s.foods.length) return s;
+  const own = byName.get(normalize(text));
+  if (!own) return s;
+  const name = s.city && !s.cityKnown ? s.whole : s.rest;
+  const foods = !s.city || s.cityKnown ? s.foods : [];
+  const kept = own.some((p) => (!foods.length || matchesAnyCuisine(p, foods)) && (!name || nameFits(p.name, name))
+    && s.needs.every((n) => p.seals?.some((x) => x.need === n)));
+  return kept ? s : { needs: [], kosherMin: null, openNow: false, foods: [], orFoods: s.foods, city: null, cityKnown: false, rest: text.trim(), whole: text.trim() };
 }

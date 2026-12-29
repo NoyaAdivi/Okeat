@@ -70,3 +70,15 @@ test('names that only sound like a kitchen', () => {
   assert.equal(matchesCuisine(named('הלובי'), 'tripolitan'), false);
   assert.equal(matchesCuisine(named('מסעדה לובית'), 'tripolitan'), true);
 });
+
+test('spellings and vowel points', () => {
+  for (const [name, type] of [['סנדביץ שמוליק', 'sandwich'], ["סנדוויצ'ים", 'sandwich'], ['הטוניסאי של אלי', 'tunisian'], ['פלאפל התורכי', 'turkish'], ['מסעדה עירקית', 'iraqi'], ['תאי-ווק חולון', 'thai'], ['פִּיצָה קָדוֹשׁ', 'pizza'], ['Tsunami B.B.Q', 'meat'], ['מאנקי בר', 'bar']]) {
+    assert.equal(matchesCuisine(named(name), type), true, name);
+  }
+  for (const name of ['סושי בר', 'בר כוכבא', 'טורטיה בר']) assert.equal(matchesCuisine(named(name), 'bar'), false, name);
+});
+
+test('"ופלאפל" is not a waffle', () => {
+  assert.equal(matchesCuisine(named('שווארמה ופלאפל האחים'), 'waffle'), false);
+  assert.equal(matchesCuisine(named('בית ופל בלגי'), 'waffle'), true);
+});

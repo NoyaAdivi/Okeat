@@ -109,7 +109,7 @@ const EXTRA_NAMES: Record<string, string[]> = {
 };
 
 /** Words people search for food that are also the name of a town ("מסעדה" is a village in the Golan). */
-const EVERYDAY_WORDS = new Set(['שרונה', 'מסעדה', 'שקד', 'עוף', 'תמר', 'רימון', 'שוק']);
+const EVERYDAY_WORDS = new Set(['שרונה', 'רחוב', 'שחר', 'ענב', 'גפן', 'דגן', 'אורות', 'ברק', 'מסעדה', 'שקד', 'עוף', 'תמר', 'רימון', 'שוק']);
 
 /** Cities, for text like "ארומה חולון". The sizes in the list itself are partial. */
 const CITIES = new Set(('תל אביב - יפו,ירושלים,חיפה,ראשון לציון,פתח תקווה,אשדוד,נתניה,באר שבע,חולון,בני ברק,רמת גן,אשקלון,רחובות,בת ים,בית שמש,כפר סבא,הרצליה,חדרה,' +

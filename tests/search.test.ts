@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { CUISINES, matchesCuisine } from '../src/lib/cuisine.ts';
 import { LOCALITIES } from '../src/lib/localities.ts';
 import { knownArea } from '../src/lib/areas.ts';
-import { nameAlmostFits, nameFits, parseSearch } from '../src/lib/smartSearch.ts';
+import { nameAlmostFits, nameFits, namesOf, understood, parseSearch } from '../src/lib/smartSearch.ts';
 import { exactTown, setTownList, type Row } from '../src/lib/townSearch.ts';
 
 setTownList(LOCALITIES as Row[]);
@@ -61,6 +61,20 @@ const CASES: [string, string, string, string | null, string][] = [
   ['italian restaurant', '', 'italian', null, ''],
   ['kosher pizza in tel aviv', 'kosher', 'pizza', 'tel aviv', ''],
   ['vegan burger', 'vegan', 'burger', null, ''],
+  ['בית קפה כשר בתל אביב', 'kosher', 'coffee_shop', 'תל אביב', ''],
+  ['ארוחת בוקר כשרה בחיפה', 'kosher', 'breakfast', 'חיפה', ''],
+  ['בית קפה ללא גלוטן ירושלים', 'gluten_free', 'coffee_shop', 'ירושלים', ''],
+  ['פיצה או סושי', '', 'pizza,sushi', null, ''],
+  ['איפה אפשר לאכול חומוס', '', 'hummus', null, ''],
+  ['תביא לי פיצה', '', 'pizza', null, ''],
+  ['מקום לארוחת בוקר', '', 'breakfast', null, ''],
+  ['מקום לאכול', '', '', null, ''],
+  ['מסעדה טובה', '', '', null, ''],
+  ['סושי בר', '', 'sushi', null, ''],
+  ['בשר גלאט', 'kosher', 'meat', null, ''],
+  ['קפה קפה', '', '', null, 'קפה קפה'],
+  ['קפה קפה חולון', '', '', 'חולון', 'קפה קפה'],
+  ['אוכל רחוב', '', '', null, 'אוכל רחוב'],
   // names of places and towns stay as they are
   ['פיצה האט', '', '', null, 'פיצה האט'],
   ["קפה ג'ו", '', '', null, "קפה ג'ו"],
@@ -133,4 +147,27 @@ test('a typo in a name still finds it, a different name does not', () => {
   assert.equal(nameAlmostFits('לנדוור קפה', 'קפה לנדור'), true);
   assert.equal(nameAlmostFits('ארומה', 'רומא'), false);
   assert.equal(nameAlmostFits('פיצה האט', 'פיצה רומא'), false);
+});
+
+test('a dish nobody has in the name leads to the kitchen that makes it', () => {
+  assert.deepEqual(parseSearch('לזניה').orFoods, ['italian']);
+  assert.deepEqual(parseSearch('מסעדה עם לזניה').orFoods, ['italian']);
+  assert.equal(parseSearch('לזניה').rest, 'לזניה');
+});
+
+test('a short word fits only the start of a word', () => {
+  assert.equal(nameFits('בניין הקפה', 'יין'), false);
+  assert.equal(nameFits('בר היין', 'יין'), true);
+  assert.equal(nameFits('BBB', 'bbb'), true);
+  assert.equal(nameFits('קפה נחת', 'קפה קפה'), false);
+  assert.equal(nameFits('קפה קפה חולון', 'קפה קפה'), true);
+  assert.equal(nameFits('אבולעפיה ת"א', 'אבולעפיה תל אביב'), true);
+});
+
+test('the exact name of a place always finds it', () => {
+  const p = { id: '1', name: 'Atza Sushi Mehadrin', place_type: 'sushi', lat: 0, lng: 0, cuisine: ['sushi'], seals: [], pending: false };
+  const s = understood(p.name, parseSearch(p.name), namesOf([p]));
+  assert.deepEqual([s.needs, s.foods, s.rest], [[], [], p.name]);
+  // other searches keep their meaning
+  assert.deepEqual(understood('סושי כשר', parseSearch('סושי כשר'), namesOf([p])).needs, ['kosher']);
 });

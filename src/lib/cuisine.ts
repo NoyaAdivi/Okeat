@@ -104,47 +104,47 @@ const NAME_HINTS: Record<string, RegExp> = {
   sushi: /סושי|sushi/i,
   japanese: /יפנ|ראמן|ramen|japan|sushi|סושי/i,
   chinese: /סינית|סיני(?=\s|$)|china|chinese|wok|ווק(?!ז)/i,
-  asian: /תאילנד|אסיה|אסיית|וייטנאמ|נודל|ווק(?!ז)|ראמן|\basian?\b|\bthai|wok|noodle|ramen|sushi|סושי|(?:^|\s)פו(?=\s|$)|\bpho\b/i,
+  asian: /תאילנד|(?:^|[\s-])תאי(?=[\s-]|$)|אסיה|אסיית|וייטנאמ|נודל|ווק(?!ז)|ראמן|\basian?\b|\bthai|wok|noodle|ramen|sushi|סושי|(?:^|\s)פו(?=\s|$)|\bpho\b/i,
   indian: /(?:^|\s)[הו]?הודי(?:ת)?(?=\s|$)|\bindian?\b|curry|(?:^|\s)קארי(?=\s|$)|טנדור|tandoor/i,
   italian: /איטלק|פסטה|italia|italy|pasta|trattoria|osteria|pizz|פיצה|פיצר|פיצת|פיצל/i,
   mexican: /מקסיק|טאקו|בוריטו|mexic|taco|burrito/i,
   middle_eastern: /חומוס|פלאפל|שווארמה|שווארמ|hummus|falafel|shawarma|מזרח/i,
   hummus: /חומוס|hummus|humus/i,
   falafel: /פלאפל|falafel/i,
-  shawarma: /שווארמ|שוורמ|shawarma|shwarma/i,
-  meat: /(?:^|[^מ])בשר(?!ון)|גריל|סטייק|אסאדו|מעשנה|grill|steak|meat|bbq|asado|smoke(?:house|d)/i,
+  shawarma: /שווארמ|שוורמ|(?:^|\s)דונר|doner|shawarma|shwarma/i,
+  meat: /b\.b\.q|(?:^|[^מ])בשר(?!ון)|גריל|סטייק|אסאדו|מעשנה|grill|steak|meat|bbq|asado|smoke(?:house|d)/i,
   steak_house: /סטייק|steak/i,
   chicken: /עוף|שניצל|chicken|schnitzel|wings/i,
-  fish: /(?:^|\s)[הו]?דג(?:ים|י)?(?=\s|$)|פירות ים|fish|sea ?food/i,
+  fish: /(?:^|[\s-])[הו]?דג(?:ים|י)?(?=\s|$)|פירות ים|fish|sea ?food/i,
   coffee_shop: /קפה|caf[eé]|coffee|espresso|אספרסו|ארומה|\baroma\b|קפה ג'ו|cofix|קופיקס/i,
   breakfast: /(?:^|\s)[הו]?בוקר(?=\s|$)|בראנץ|breakfast|brunch/i,
-  sandwich: /כריך|סנדוויץ|sandwich|טוסט/i,
+  sandwich: /כריך|סנד(?:בי|ו{1,3}י)[ץצ]|sandwich|טוסט|toast/i,
   bagel: /בייגל|bagel/i,
   bakery: /מאפ(?:ה|י)|(?:^|\s)[הו]?לחם|קונדיטור|bakery|bread|boulanger|patisserie/i,
-  dessert: /קינוח|עוגה|עוגות|שוקולד|וופל|(?:^|\s)קרפ|dessert|cake|chocolate|waffle|crepe|sweet/i,
+  dessert: /קינוח|מתוק|עוגיות|מלבי|דונאט|סופגני|עוגה|עוגות|שוקולד|וופל|(?:^|\s)קרפ|dessert|cake|chocolate|waffle|crepe|sweet/i,
   ice_cream: /גלידה|גלידר|ice ?cream|gelat|frozen|יוגורט/i,
   salad: /סלט|salad/i,
   juice: /מיץ|מיצים|שייק|juice|smoothie|shake/i,
   schnitzel: /שניצל|schnitzel/i,
   sabich: /סביח|sabich/i,
-  skewers: /שיפוד|shipud|skewer|kebab|קבב/i,
+  skewers: /שיפוד|שישליק|shipud|skewer|kebab|קבב/i,
   burekas: /בורקס|burek/i,
   shakshuka: /שקשוק|shakshuk/i,
   poke: /פוקי|פוקה|(?:^|\s)poke\b|bowl/i,
   seafood: /פירות ים|sea ?food|shrimp|שרימפ/i,
-  chocolate: /שוקולד|chocolat/i,
-  waffle: /וופל|(?:^|\s)קרפ|waffle|cr[eê]pe/i,
+  chocolate: /שוקול[דט]|chocolat/i,
+  waffle: /וופל|(?:^|\s)ופל(?!א)|(?:^|\s)קרפ|waffle|cr[eê]pe/i,
   bar: /פאב|\bpub\b|בירה|\bbeer/i,
   lebanese: /לבנונ|לבנון|leban/i,
   druze: /דרוז|druze/i,
   caucasian: /קווקז|קוקז|caucas|kavkaz/i,
   moroccan: /מרוקא|maroc|morocc/i,
-  iraqi: /עיראק|iraq|קובה|kubb/i,
+  iraqi: /עיראק|עירקי(?!א)|iraq|קובה|kubb/i,
   kurdish: /כורד|kurd/i,
   persian: /(?:^|\s)[הו]?פרסי(?:ת)?(?=\s|$)|persia|\biran/i,
-  yemeni: /תימנ|yemen|ג['׳]?חנון|מלאווח|jachnun|malawach/i,
+  yemeni: /תימנ|yemen|ג['׳]?חנון|מלאווח|מלווא?ח|jachnun|malawach/i,
   tripolitan: /טריפול|לובית|(?:אוכל|מטבח) לובי|tripol|libya/i,
-  tunisian: /תוניס|tunis/i,
+  tunisian: /[תט]וניס|tunis/i,
   ethiopian: /אתיופ|ethiop|אינג'רה|injera/i,
   georgian: /גאורג|גרוזינ|georgia|חצ['׳]?פורי|khachapuri|חינקלי|khinkali/i,
   bukharan: /בוכר|bukhar|אוזבק|uzbek|פלוב|plov/i,
@@ -152,12 +152,12 @@ const NAME_HINTS: Record<string, RegExp> = {
   balkan: /בלקנ|בולגר|רומני|balkan|bulgar|romania/i,
   russian: /רוסי(?:ת)?(?=\s|$)|russia|פלמני|pelmeni/i,
   french: /צרפת|french|bistro|ביסטרו|brasserie/i,
-  spanish: /spanish|espa[ñn]ol|tapas|טאפאס|paella|פאייה/i,
+  spanish: /ספרדי|spanish|espa[ñn]ol|tapas|טאפאס|paella|פאייה/i,
   greek: /יוונ|greek|gyro|souvlaki|סובלקי/i,
-  turkish: /טורק|\bturk(?!ey)|kebap|lahmacun|לחמג['׳]?ון/i,
+  turkish: /טורק|תורכ|\bturk(?!ey)|kebap|lahmacun|לחמג['׳]?ון/i,
   american: /אמריקא|american|diner|דיינר|hot ?dog|נקניקי/i,
   argentinian: /ארגנטינ|argentin|parrilla|פריז'ה/i,
-  thai: /תאילנד|\bthai/i,
+  thai: /תאילנד|(?:^|[\s-])תאי(?=[\s-]|$)|\bthai/i,
   vietnamese: /וייטנאמ|vietnam|\bpho\b|באן מי|banh mi/i,
   korean: /קוריא|korea/i,
   healthy: /בריא|healthy|organic|אורגני/i,
@@ -177,6 +177,9 @@ const TYPE_HINTS: Record<string, string[]> = {
 export const matchesAnyCuisine = (p: { name: string; place_type?: string | null; cuisine?: string[] | null }, list: string[]) =>
   list.some((c) => matchesCuisine(p, c));
 
+/** Without vowel points: "פִּיצָה" is "פיצה". */
+const bare = (name: string) => (/[\u0591-\u05C7]/.test(name) ? name.replace(/[\u0591-\u05C7]/g, '') : name);
+
 // Saved kinds of food that came from misreading the name: "קווקז" has "ווק" (wok) inside it,
 // "כורדני" is a neighborhood and "Kurdi" is a person.
 const misread = (name: string, c: string) =>
@@ -190,7 +193,11 @@ export function matchesCuisine(p: { name: string; place_type?: string | null; cu
   if (c === 'middle_eastern' && p.cuisine?.some((x) => ['hummus', 'falafel', 'shawarma'].includes(x))) return true;
   if (c === 'asian' && p.cuisine?.some((x) => ['sushi', 'japanese', 'chinese', 'thai', 'vietnamese', 'korean', 'poke'].includes(x))) return true;
   if (p.place_type && TYPE_HINTS[c]?.includes(p.place_type)) return true;
-  return NAME_HINTS[c]?.test(p.name) ?? false;
+  const name = bare(p.name);
+  if (NAME_HINTS[c]?.test(name)) return true;
+  // "מאנקי בר" is a bar; "סושי בר" and "טורטיה בר" are named after their food
+  return c === 'bar' && !p.cuisine?.length && /\S\s(?:בר|bar)$/i.test(name) && !/טורטי|רול|יוגורט/.test(name)
+    && !Object.entries(NAME_HINTS).some(([k, hint]) => k !== 'bar' && hint.test(name));
 }
 
 /** Broad types that say less than a more exact one next to them. */
