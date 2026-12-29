@@ -29,7 +29,7 @@
 <p align="center">
   Okeat is a bilingual map of <b>20,000+</b> eateries across Israel, showing which are kosher, vegan, vegetarian or gluten-free.<br>
   Locals add places, other locals confirm them, and the database itself enforces every rule.<br><br>
-  📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">Live TV interview on Reshet 13</a></b>: invited to Elad Zohar's show "Potchim Yom" to talk about what Okeat is and how to use it, how the idea started, studying in the AI era and other projects I love building.<br>
+  📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">Live TV interview on Reshet 13</a></b>: invited to "Potchim Yom" and talked with Elad Zohar about what Okeat is and how to use it, how the idea started, studying in the AI era and other projects I love building.<br>
   📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">Live TV interview on Kan 11</a></b>: on Sharon and Ori's show, about how Okeat started and how it was built.<br>
   📰 <b><a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm">Featured on mako</a></b>: an article about Okeat and building real products as a developer in the AI era.<br>
   📰 <b><a href="https://www.israelhayom.co.il/food/food-news/article/22078734">Featured in Israel Hayom</a></b>: "the Waze of restaurants", 20,000+ eateries on one map.<br><br>
