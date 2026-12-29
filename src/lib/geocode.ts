@@ -1,6 +1,7 @@
 import type { LatLng } from './geo';
 import { MAPBOX_TOKEN } from './mapboxToken';
-import { bestTown, closeName, fixFinalLetters, fixTownInAddress, normalize, stripSettlementWord, type TownMatch } from './townSearch';
+import { knownArea } from './areas';
+import { exactTown, bestTown, closeName, fixFinalLetters, fixTownInAddress, normalize, stripSettlementWord, type TownMatch } from './townSearch';
 
 export interface GeoResult { name: string; detail: string; point: LatLng }
 
@@ -98,7 +99,20 @@ async function mapbox(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortS
 }
 
 /** Addresses, streets, cities and named places in Israel, closest-to-you first among equals, no duplicates. */
-export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
+/** The town at the end of an address, when it is surely one: "הרצל 5, חולון" → חולון. */
+function townAtEnd(q: string): TownMatch | null {
+  const words = q.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+  for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+    const tail = words.slice(-k).join(' ');
+    const town = exactTown(tail) ?? (/^ב./.test(tail) ? exactTown(tail.slice(1)) : null);
+    if (town) return town;
+  }
+  return null;
+}
+
+const STREET_WORD = /^(?:רחוב|רח['׳]?|street|st\.?)\s+/i;
+
+export async function searchPlaces(typed: string, from: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
   // "הזית 4 מושב גיאה" → "הזית 4 גיאה", and a misspelled town at the end is corrected
   let q = typed;
   try {
@@ -109,6 +123,10 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
       if (town && town.kind === 'typo' && town.score >= 0.84) q = lang === 'en' ? town.en : town.he;
     }
   } catch { q = typed; }
+  // with a town in the text, look around it and not around the person
+  const town = townAtEnd(q);
+  const near = town?.point ?? from;
+  q = q.replace(STREET_WORD, '');
   let results: GeoResult[] = [];
   try { results = await photon(q, near, lang, signal); } catch (e) { if (signal.aborted) throw e; }
   // On Hebrew pages, a result without Hebrew letters is replaced by Mapbox's Hebrew one when there is one.
@@ -123,12 +141,16 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
   // Photon then offers the same number on other streets or in other cities ("אילת 21" in Tel Aviv).
   // Only results on the typed street, in the typed city, count; otherwise Mapbox is asked, and if no one
   // knows the number, the street itself is offered with the number, on the street's spot.
+  const inTown = (r: GeoResult) => {
+    const where = normalize(`${r.detail || r.name}`);
+    return !town || [town.alias, town.he, town.en, ...town.he.split(' - ')].some((n) => where.includes(normalize(n)));
+  };
   const parts = q.match(/^(.*?\D)\s*(\d+)\s*,?\s*(.*)$/);
   if (parts) {
     const streetPart = parts[1].replace(/[,\s]+$/, '').trim();
     const num = parts[2];
-    const cityPart = parts[3].replace(/^[,\s]+/, '').trim();
-    const inCity = (r: GeoResult) => !cityPart || (r.detail || r.name).includes(cityPart);
+    const cityPart = parts[3].replace(/^[,\s]+/, '').replace(/^ב(?=.)/, (b) => (town && !exactTown(parts[3]) ? '' : b)).trim();
+    const inCity = (r: GeoResult) => (town ? inTown(r) : !cityPart || (r.detail || r.name).includes(cityPart));
     // the street as typed; only when no result has it, a close name ("דיזינגוף" is "דיזנגוף")
     const strict = results.some((r) => r.name.includes(streetPart));
     const onStreet = (r: GeoResult) => r.name.includes(streetPart) || (!strict && closeName(streetPart, r.name));
@@ -139,8 +161,9 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
       try { found = (await mapbox(q, near, lang, signal)).filter(exact); } catch (e) { if (signal.aborted) throw e; }
       if (!found.length) {
         try {
-          const street = (await photon(`${streetPart} ${cityPart}`.trim(), near, lang, signal))
-            .find((r) => !/\d/.test(r.name) && onStreet(r) && inCity(r));
+          const street = (await photon(`${streetPart} ${cityPart}`.trim(), near, lang, signal).catch((e) => { if (signal.aborted) throw e; return [] as GeoResult[]; }))
+            .find((r) => !/\d/.test(r.name) && onStreet(r) && inCity(r))
+            ?? (await mapbox(`${streetPart} ${cityPart}`.trim(), near, lang, signal)).find((r) => !/\d/.test(r.name) && onStreet(r) && inCity(r));
           if (street) {
             found = [{
               name: `${street.name} ${num}`,
@@ -151,10 +174,15 @@ export async function searchPlaces(typed: string, near: LatLng, lang: 'he' | 'en
         } catch (e) { if (signal.aborted) throw e; }
       }
       // when a city was typed, results in other cities only confuse
-      if (found.length) results = [...found, ...results.filter(inCity)];
+      if (found.length || town) results = [...found, ...results.filter(inCity)];
     } else if (streetPart) {
       results = [...results.filter(exact), ...results.filter((r) => !exact(r) && inCity(r))];
     }
+  }
+  if (town && !parts) results = results.filter(inTown);
+  // the street isn't on the map: the town that was typed, never the same street somewhere else
+  if (town && !results.length && town.point) {
+    results = [{ name: lang === 'en' ? town.en : town.he, detail: lang === 'en' ? 'the street was not found, showing the town' : 'הרחוב לא נמצא, מוצגת העיר', point: town.point }];
   }
   const unique: GeoResult[] = [];
   for (const r of results) {
@@ -223,6 +251,8 @@ export interface AreaHit { name: string; detail: string; point: LatLng; exact: b
 export async function findAreas(q: string, near: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<AreaHit[]> {
   const text = fixFinalLetters(q.trim());
   if (text.length < 3) return [];
+  const known = knownArea(text);
+  if (known) return [{ name: lang === 'en' ? text : known.name, detail: '', point: known.point, exact: true }];
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=8&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}&bbox=${IL_BBOX}`
     + `&lang=${lang === 'en' ? 'en' : 'default'}&osm_tag=place:suburb&osm_tag=place:neighbourhood&osm_tag=place:quarter`;
   let json: { features?: { properties: PhotonProps; geometry: { coordinates: [number, number] } }[] };

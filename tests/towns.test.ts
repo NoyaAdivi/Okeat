@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LOCALITIES } from '../src/lib/localities.ts';
-import { bestTown, closeName, editDistance, fixFinalLetters, fixTownInAddress, matchTowns, setTownList, stripSettlementWord, type Row } from '../src/lib/townSearch.ts';
+import { bestTown, closeName, editDistance, exactTown, expandShort, fixFinalLetters, fixTownInAddress, matchTowns, setTownList, stripSettlementWord, type Row } from '../src/lib/townSearch.ts';
 
 setTownList(LOCALITIES as Row[]);
 
@@ -92,4 +92,11 @@ test('a street and a town without a house number are told apart', async () => {
   assert.deepEqual(Object.values((await splitStreetTown('דיזנגוף תל אבב'))!).slice(0, 2), ['דיזנגוף', 'תל אביב']);
   assert.equal(await splitStreetTown('חולון'), null);
   assert.equal(await splitStreetTown('הרצל 5 חולון'), null);
+});
+
+test('the cities people name most are known as cities, and short forms are read', async () => {
+  for (const c of ['תל אביב', 'חולון', 'קריית אונו', 'ראשון לציון', 'מודיעין', 'באר שבע']) assert.equal(exactTown(c)?.size, 2, c);
+  assert.equal((await matchTowns('ת"א'))[0]?.he, 'תל אביב - יפו');
+  assert.equal((await matchTowns('בתל אביב'))[0]?.kind, 'exact');
+  assert.equal(expandShort('הרצל 5 ראשל"צ'), 'הרצל 5 ראשון לציון');
 });

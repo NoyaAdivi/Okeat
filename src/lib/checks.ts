@@ -39,40 +39,6 @@ export function looksLikeAddress(text: string): boolean {
   return /[א-תa-z]{2,}\s*\d{1,4}(?!\d)/i.test(t) && !/\d{5,}/.test(t);
 }
 
-export interface SmartSearch { needs: string[]; openNow: boolean; city: string | null; rest: string }
-
-const NEED_WORDS: [RegExp, string][] = [
-  [/(^|\s)(ללא גלוטן|בלי גלוטן|gluten[ -]free)(?=\s|$)/i, 'gluten_free'],
-  [/(^|\s)(כשרה|כשר|כשרים|kosher)(?=\s|$)/i, 'kosher'],
-  [/(^|\s)(טבעונית|טבעוני|טבעוניים|vegan)(?=\s|$)/i, 'vegan'],
-  [/(^|\s)(צמחונית|צמחוני|צמחוניים|vegetarian)(?=\s|$)/i, 'vegetarian'],
-];
-
-const FILLER_WORDS = /(^|\s)(בא לי|בא לנו|באלי|רוצה|רוצים|מחפש|מחפשת|מחפשים|אני|אנחנו|איפה|יש|מקום|מקומות|מסעדה|מסעדות|לאכול|אוכל|משהו|טוב|טובה|טעים|טעימה|קרוב|קרובה|ליד|i want|looking for|restaurants?|places?|somewhere|to eat|food|near me|nearby)(?=\s|$)/gi;
-
-/** "פיצה כשרה פתוחה עכשיו ברמת גן" becomes a kosher filter, open now, Ramat Gan and "פיצה". */
-export function parseSearch(text: string): SmartSearch {
-  let rest = ` ${text.trim()} `;
-  const needs: string[] = [];
-  for (const [pattern, need] of NEED_WORDS) {
-    if (pattern.test(rest)) {
-      needs.push(need);
-      rest = rest.replace(pattern, ' ');
-    }
-  }
-  const open = /(^|\s)(ש?פתוחה עכשיו|ש?פתוח עכשיו|ש?פתוחים עכשיו|שפתוחה|שפתוח|שפתוחים|open now)(?=\s|$)/i;
-  const openNow = open.test(rest);
-  rest = rest.replace(open, ' ');
-  // In a whole sentence, words like "בא לי" say nothing about the place. A short search stays as it is: it may be a name.
-  if (text.trim().split(/\s+/).length >= 3) rest = rest.replace(FILLER_WORDS, ' ').replace(FILLER_WORDS, ' ');
-  // The city comes last, after "ב" or "in". The caller checks that it's a real city.
-  const place = rest.match(/\s(?:ב|in\s+)([א-תa-z][א-תa-z"'׳״ -]{1,30})\s*$/i);
-  const before = place ? rest.slice(0, place.index).trim() : rest.trim();
-  const hasOther = needs.length > 0 || openNow || before.length > 0;
-  const city = place && hasOther ? place[1].trim() : null;
-  return { needs, openNow, city, rest: (city ? before : rest).trim().replace(/\s+/g, ' ') };
-}
-
 export interface BadgeStats { places_added: number; info_added: number; confirmations: number; reviews: number }
 
 /** Earned by helping others. The keys are translated where they are shown. */

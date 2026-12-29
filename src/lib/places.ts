@@ -1,4 +1,8 @@
 import { matchesAnyCuisine } from './cuisine';
+import { nameAlmostFits, nameFits } from './smartSearch';
+import { bestTown } from './townSearch';
+import { looksLikeAddress } from './checks';
+import { haversine } from './geo';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TWO_LEVEL_NEEDS } from './claims';
 import type { ExtractedCertificate, KosherLevel, Level, MapPoint, Need, NeedFilter, PendingClaim, Place } from './types';
@@ -50,6 +54,27 @@ export async function fetchNearby(
   const rows = (data ?? []) as Place[];
   // Categories are filtered here (stored category, type or name), so it works with any database version.
   return opts.cuisine?.length ? rows.filter((p) => matchesAnyCuisine(p, opts.cuisine!)) : rows;
+}
+
+/**
+ * The database cuts the list at the nearest places before the kind of food is checked, so a rare kind
+ * could come out empty. This adds the nearest matches from the whole-country map.
+ */
+export async function addFromWholeMap(
+  sb: SupabaseClient,
+  rows: Place[],
+  opts: { lat: number; lng: number; filter: NeedFilter; query?: string; cuisine?: string[]; signal?: AbortSignal },
+  enough = 25,
+): Promise<Place[]> {
+  if (rows.length >= enough || (!opts.query?.trim() && !opts.cuisine?.length)) return rows;
+  const have = new Set(rows.map((p) => p.id));
+  const missing = (await fetchMapPoints(sb, opts.filter, opts.query, opts.cuisine, opts.signal))
+    .filter((p) => !have.has(p.id))
+    .map((p) => ({ id: p.id, d: haversine(opts, p) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, enough - rows.length);
+  const more = await Promise.all(missing.map((p) => fetchPlace(sb, p.id, opts).catch(() => null)));
+  return [...rows, ...more.filter((p): p is Place => !!p)].sort((a, b) => (a.distance_m ?? 0) - (b.distance_m ?? 0));
 }
 
 /**
@@ -121,6 +146,15 @@ const pointsKey = (filter: NeedFilter, query?: string, cuisine?: string[]) =>
 
 /** Every matching place in the country. Pages are fetched 4 at a time. */
 export async function fetchMapPoints(sb: SupabaseClient, filter: NeedFilter, query?: string, cuisine?: string[], signal?: AbortSignal): Promise<MapPoint[]> {
+  // A name is looked for here and not in the database, so quotes and hyphens don't have to match.
+  if (query?.trim()) {
+    const all = cachedMapPoints(filter, '', cuisine) ?? await fetchMapPoints(sb, filter, '', cuisine, signal);
+    let found = all.filter((p) => nameFits(p.name, query));
+    // a typo in the name, unless it is really a town or an address
+    if (!found.length && !looksLikeAddress(query) && !(await bestTown(query).catch(() => null))) found = all.filter((p) => nameAlmostFits(p.name, query));
+    remember(pointsKey(filter, query, cuisine), found);
+    return found;
+  }
   const plain = !query?.trim() && !cuisine?.length && Object.values(filter).every((v) => v === null || v === undefined);
   // Without a typed search, the server's shared copy answers (filters included), so a crowd of
   // visitors doesn't send the database one big request each.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { earnedBadges, expiresSoon, isCityName, isStale, looksLikeAddress, parseSearch, textToRanges } from '../src/lib/checks.ts';
+import { earnedBadges, expiresSoon, isCityName, isStale, looksLikeAddress, textToRanges } from '../src/lib/checks.ts';
 
 const now = new Date('2026-11-02T12:00:00');
 
@@ -22,34 +22,6 @@ test('city names match exactly, not by the first letters', () => {
   assert.equal(isCityName(' haifa ', 'Haifa'), true);
   assert.equal(isCityName('אור', 'אור יהודה'), false);
   assert.equal(isCityName('פיצה', 'חיפה'), false);
-});
-
-test('a smart search is split into its parts', () => {
-  const s = parseSearch('פיצה כשרה פתוחה עכשיו ברמת גן');
-  assert.deepEqual(s.needs, ['kosher']);
-  assert.equal(s.openNow, true);
-  assert.equal(s.city, 'רמת גן');
-  assert.equal(s.rest, 'פיצה');
-});
-
-test('a whole sentence keeps only what matters', () => {
-  const s = parseSearch('בא לי מסעדה שפתוחה עכשיו');
-  assert.equal(s.openNow, true);
-  assert.equal(s.rest, '');
-  assert.equal(parseSearch('אני מחפש פיצה טובה').rest, 'פיצה');
-  assert.equal(parseSearch('מקום טוב').rest, 'מקום טוב');
-});
-
-test('a regular word is left alone', () => {
-  const s = parseSearch('בורגר');
-  assert.deepEqual(s.needs, []);
-  assert.equal(s.city, null);
-  assert.equal(s.rest, 'בורגר');
-});
-
-test('gluten-free is understood in both languages', () => {
-  assert.deepEqual(parseSearch('מאפה ללא גלוטן').needs, ['gluten_free']);
-  assert.deepEqual(parseSearch('gluten free cake').needs, ['gluten_free']);
 });
 
 test('badges are earned by helping', () => {

@@ -37,9 +37,11 @@ import PlaceCommunity from './PlaceCommunity';
 import LocationPicker from './LocationPicker';
 import PlaceExtras from './PlaceExtras';
 import { findAreas, findCity, searchPlaces, townSpot } from '@/lib/geocode';
-import { closeName, matchTowns, preloadTowns, splitStreetTown, stripSettlementWord, switchKeyboard, type TownMatch } from '@/lib/townSearch';
-import { logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
-import { isCityName, looksLikeAddress, parseSearch } from '@/lib/checks';
+import { knownArea } from '@/lib/areas';
+import { closeName, exactTown, expandShort, normalize, matchTowns, townsReady, preloadTowns, splitStreetTown, stripSettlementWord, switchKeyboard, type TownMatch } from '@/lib/townSearch';
+import { addFromWholeMap, logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
+import { isCityName, looksLikeAddress } from '@/lib/checks';
+import { parseSearch as parse } from '@/lib/smartSearch';
 import DisplayToggles from './DisplayToggles';
 import { useL } from './LangProvider';
 import type { FocusRequest, RouteLine } from './MapView';
@@ -55,6 +57,7 @@ function MapLoading() {
   return <div className="map-msg">{L('טוען מפה…', 'Loading the map…')}</div>;
 }
 
+const isFoodSearch = (s: ReturnType<typeof parse>) => s.needs.length > 0 || s.openNow || s.foods.length > 0 || s.orFoods.length > 0;
 const NO_FILTER = Object.fromEntries(NEED_ORDER.map((n) => [n, null])) as NeedFilter;
 const FILTER_KEY = 'okeat-my-filter';
 /** The list grows outward until it has enough places: 3 km, 15 km, 60 km, then all of Israel. */
@@ -285,13 +288,26 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   }, [query]);
 
   // What the search means: a sentence narrows the results right away, without pressing anything.
-  const heard = useMemo(() => parseSearch(debouncedQuery), [debouncedQuery]);
+  // Areas that are not towns ("רמת אביב"), once the map service has found them.
+  const [areaSpots, setAreaSpots] = useState<Record<string, LatLng>>({});
+  const [townsLoaded, setTownsLoaded] = useState(false);
+  const typing = query.trim().length > 1;
+  useEffect(() => {
+    if (typing && !townsLoaded) townsReady().then(() => setTownsLoaded(true)).catch(() => undefined);
+  }, [typing, townsLoaded]);
+  const parseSearch = useCallback(
+    (text: string) => parse(text, (name) => (areaSpots[name] || knownArea(name) ? 2 : townsLoaded ? 1 + (exactTown(name)?.size ?? -1) : 0)),
+    [townsLoaded, areaSpots],
+  );
+  const heard = useMemo(() => parseSearch(debouncedQuery), [debouncedQuery, parseSearch]);
   const openFilter = openNow || heard.openNow;
   const wanted = useMemo(() => ({
-    filter: heard.needs.length ? { ...filter, ...Object.fromEntries(heard.needs.map((n) => [n, filter[n as Need] ?? (n === 'kosher' ? 0 : 1)])) } as NeedFilter : filter,
-    query: heard.city && !heard.needs.length && !heard.openNow ? debouncedQuery : heard.rest,
-    cuisine,
-  }), [filter, cuisine, heard, debouncedQuery]);
+    filter: heard.needs.length ? { ...filter, ...Object.fromEntries(heard.needs.map((n) => [n, n === 'kosher' ? Math.max(filter.kosher ?? 0, heard.kosherMin ?? 0) : filter[n as Need] ?? 1])) } as NeedFilter : filter,
+    // a city nobody knows may be part of a name, so it stays in the search
+    query: heard.city && !heard.cityKnown ? heard.whole : heard.rest,
+    orFoods: heard.orFoods,
+    cuisine: heard.foods.length && (!heard.city || heard.cityKnown) ? heard.foods : cuisine,
+  }), [filter, cuisine, heard]);
 
   // Fast taps must not each load the whole country: wait for a short pause, and only the last choice counts.
   const [settled, setSettled] = useState(wanted);
@@ -314,7 +330,11 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
         rows = await fetchNearby(sb, { ...searchCenter, radiusM, ...settled, limit: radiusM > 50_000 ? 1000 : 500, signal: ctrl.signal });
         if (cancelled || rows.length >= 25) break;
       }
-      return rows;
+      if (cancelled) return rows;
+      const all = await addFromWholeMap(sb, rows, { ...searchCenter, ...settled, signal: ctrl.signal }).catch(() => rows);
+      if (cancelled || all.length || !settled.query || !settled.orFoods.length) return all;
+      // no place has that name: the food that was asked for
+      return addFromWholeMap(sb, [], { ...searchCenter, filter: settled.filter, cuisine: settled.orFoods, signal: ctrl.signal }).catch(() => all);
     })()
       .then((rows) => !cancelled && setPlaces(rows))
       .catch(() => !cancelled && setError(L('לא הצלחנו לטעון מקומות. בדקו את החיבור ונסו שוב.', "We couldn't load places. Check your connection and try again.")))
@@ -339,10 +359,11 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   useEffect(() => {
     let cancelled = false;
     const ctrl = new AbortController();
-    const { filter: f, query: q, cuisine: c } = settled;
+    const { filter: f, query: q, cuisine: c, orFoods } = settled;
     const cached = refreshKey === 0 ? cachedMapPoints(f, q, c) : null;
     if (cached) { setPoints(cached); return; }
     fetchMapPoints(sb, f, q, c, ctrl.signal)
+      .then((rows) => (rows.length || !q || !orFoods.length ? rows : fetchMapPoints(sb, f, '', orFoods, ctrl.signal)))
       .then((rows) => !cancelled && setPoints(rows))
       // older database: still show the whole country, not just the area around you
       .catch(() => {
@@ -880,10 +901,12 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     };
   };
   /** `local`: only the list of towns, no map service (for text that is probably on the wrong keyboard). */
-  const findSpotsFor = async (text: string, signal: AbortSignal, local = false): Promise<{ spots: Spot[]; exact: boolean }> => {
+  const findSpotsFor = async (typed: string, signal: AbortSignal, local = false): Promise<{ spots: Spot[]; exact: boolean }> => {
     const none = { spots: [], exact: false };
+    let text = typed;
+    text = expandShort(text);
     const parsed = parseSearch(text);
-    if (parsed.needs.length || parsed.openNow) return none;
+    if (parsed.needs.length || parsed.openNow || parsed.foods.length) return none;
     if (local) {
       const towns = await matchTowns(text, 4).catch(() => [] as TownMatch[]);
       return { spots: towns.filter((t) => t.kind === 'exact' && t.checked && t.point).map((t) => townToSpot(text, t)), exact: towns[0]?.kind === 'exact' && !!towns[0].checked };
@@ -900,8 +923,10 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
       };
     }
     if (parsed.rest !== text && !parsed.city) return none; // a sentence, not the name of a city
+    const area = knownArea(text);
+    if (area) return { spots: [{ q: typed, name: lang === 'en' ? text : area.name, point: area.point, zoom: area.zoom, city: false, sure: true }], exact: false };
     // a street and a town without a house number ("המלאכה חולון"): the street first, then the town
-    const st = parsed.city ? null : await splitStreetTown(text).catch(() => null);
+    const st = await splitStreetTown(parsed.city && parsed.cityKnown ? `${parsed.rest} ${parsed.city}` : text).catch(() => null);
     if (st) {
       const hits = await searchPlaces(`${st.street} ${st.town}`, me ?? searchCenter, lang, signal).catch(() => []);
       const onStreet = hits.filter((h) => h.name.includes(st.street) || closeName(st.street, h.name));
@@ -934,6 +959,12 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
       ...areas.filter((a) => !a.exact).map(areaSpot),
     ].slice(0, 4);
     if (mixed.length) return { spots: mixed, exact: false };
+    // only a street ("דיזנגוף")
+    if (text.split(' ').length <= 3) {
+      const streets = (await searchPlaces(text, me ?? searchCenter, lang, signal).catch(() => []))
+        .filter((h) => normalize(h.name) === normalize(text.replace(/^רחוב\s+/, ''))).slice(0, 2);
+      if (streets.length) return { spots: streets.map((h) => ({ ...addressSpot(text, h), sure: false })), exact: false };
+    }
     // not in the list of towns, and not a neighborhood: an area the map service knows
     const hit = await findCity(text, lang, signal);
     return hit ? { spots: [{ q: text, ...hit, zoom: 13, city: true, sure: true }], exact: isCityName(text, hit.name) } : none;
@@ -953,6 +984,39 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     }).catch(() => undefined);
     return () => ctrl.abort();
   }, [debouncedQuery, lang]);
+  // "סושי בחולון": the map goes to the town by itself, and the words stay in the search box.
+  const wentTo = useRef<string | null>(null);
+  useEffect(() => {
+    const city = heard.city;
+    if (!city) { wentTo.current = null; return; }
+    if (wentTo.current === city) return;
+    const ctrl = new AbortController();
+    (async () => {
+      if (!heard.cityKnown) {
+        if (!townsLoaded) return;
+        const area = (await findAreas(city, me ?? searchCenter, lang, ctrl.signal).catch(() => [])).find((a) => a.exact);
+        // or a street, with every word of it as typed
+        const words = (t: string) => normalize(t).split(' ');
+        const street = area ? null : (await searchPlaces(city, me ?? searchCenter, lang, ctrl.signal).catch(() => []))
+          .find((h) => { const has = words(`${h.name} ${h.detail}`); return words(city).every((w) => has.includes(w)); });
+        const spot = area?.point ?? street?.point;
+        if (spot && !ctrl.signal.aborted) setAreaSpots((all) => ({ ...all, [city]: spot }));
+        return;
+      }
+      const town = exactTown(city);
+      const point = areaSpots[city] ?? knownArea(city)?.point ?? (town?.checked ? town.point : null)
+        ?? (town ? (await townSpot(town, lang, ctrl.signal).catch(() => null))?.point : null);
+      if (!point || ctrl.signal.aborted) return;
+      wentTo.current = city;
+      movedByUser.current = true;
+      setMoved(true);
+      setLocated((l) => (l === 'pending' ? 'fallback' : l));
+      setFocus({ key: Date.now(), points: [point], zoom: /\d/.test(city) ? 16 : knownArea(city)?.zoom ?? 13 });
+      setMapCenter(point);
+      setSearchCenter(point);
+    })();
+    return () => ctrl.abort();
+  }, [heard, townsLoaded, areaSpots, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Enter with no smart words: go to the address or city typed, if it is one. */
   const goTyped = async () => {
     const text = query.trim();
@@ -983,7 +1047,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   const showingRecent = !query.trim() && searchFocus && recent.length > 0 && !selected;
   // what came from reading the text on the other keyboard shows only when the text itself finds no places to eat
   const shownSpots = spots.filter((x) => !x.keyboard || (!loading && visible.length === 0));
-  const options: Spot[] = showingRecent ? recent : shownSpots.length > 0 && !selected && !parseSearch(query).city ? shownSpots : [];
+  const options: Spot[] = showingRecent ? recent : shownSpots.length > 0 && !selected && !isFoodSearch(parseSearch(query)) ? shownSpots : [];
   useEffect(() => { setActive(-1); }, [spots, showingRecent]);
   useEffect(() => {
     if (active >= 0) document.getElementById(`spot-option-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -997,15 +1061,19 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   // Words the map understands, like a need, "open now" or a city. Used on Enter or by the button, never while typing.
   const smart = useMemo(() => {
     const parsed = parseSearch(query);
-    return parsed.needs.length > 0 || parsed.openNow || parsed.city ? parsed : null;
-  }, [query]);
+    // a name or a street with a town is a search as it is; the suggestions answer it
+    return parsed.needs.length > 0 || parsed.openNow || (parsed.city && (parsed.foods.length || !parsed.rest)) ? parsed : null;
+  }, [query, parseSearch]);
   const applySmart = async () => {
     if (!smart) return;
-    setFilter((f) => ({ ...f, ...Object.fromEntries(smart.needs.map((n) => [n, n === 'kosher' ? 0 : 1])) }));
+    setFilter((f) => ({ ...f, ...Object.fromEntries(smart.needs.map((n) => [n, n === 'kosher' ? Math.max(f.kosher ?? 0, smart.kosherMin ?? 0) : 1])) }));
     if (smart.openNow) setOpenNow(true);
-    const hit = smart.city ? await findCity(smart.city, lang, new AbortController().signal).catch(() => null) : null;
-    const isCity = !!hit && (!!hit.matched || isCityName(smart.city!, hit.name));
-    setQuery(isCity || !smart.city ? smart.rest : L(`${smart.rest} ב${smart.city}`, `${smart.rest} in ${smart.city}`).trim());
+    const known = smart.city && smart.cityKnown ? areaSpots[smart.city] ?? knownArea(smart.city)?.point ?? null : null;
+    const hit = smart.city && !known ? await findCity(smart.city, lang, new AbortController().signal).catch(() => null) : known && { name: smart.city!, point: known, matched: true };
+    const isCity = !!hit && (smart.cityKnown || !!hit.matched || isCityName(smart.city!, hit.name));
+    const understood = !smart.city || isCity || smart.cityKnown;
+    if (understood && smart.foods.length) setCuisine(smart.foods);
+    setQuery(understood ? smart.rest : smart.whole);
     if (isCity) {
       setFocus({ key: Date.now(), points: [hit.point], zoom: 13 });
       setMapCenter(hit.point);
@@ -1481,7 +1549,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
           const far = e.currentTarget.scrollTop > 320;
           if (far !== showTop) setShowTop(far);
         }}>
-          {smart?.city && !selected && (
+          {smart?.city && !smart.cityKnown && !selected && (
             <button type="button" className="city-jump" onClick={applySmart}>
               <span aria-hidden="true">✨</span> {L('הבנו! לחצו כדי לסנן לפי החיפוש', 'Got it! Tap to filter by your search')}
             </button>

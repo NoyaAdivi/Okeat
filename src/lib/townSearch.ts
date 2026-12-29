@@ -18,6 +18,8 @@ export interface TownMatch {
   score: number;
   /** the form of the name that fit ("תל אביב" for "תל אביב - יפו") */
   alias: string;
+  /** 2 a city, 0 any other town (from exactTown only) */
+  size?: number;
 }
 
 /** Words people add before a name that are not part of it: "מושב גיאה", "בקיבוץ יטבתה", "moshav Ge'a". */
@@ -26,6 +28,17 @@ const SETTLEMENT_WORD = /^(?:ב|ל|מ)?(?:ה?מושב|ה?קיבוץ|ה?יישו�
 export function stripSettlementWord(text: string): string {
   let s = text.trim();
   for (let i = 0; i < 2 && SETTLEMENT_WORD.test(s); i++) s = s.replace(SETTLEMENT_WORD, '').trim();
+  return s;
+}
+
+const SHORT: [string, string][] = [
+  ['ת["״\'׳]{1,2}א', 'תל אביב'], ['ב["״\'׳]{1,2}ש', 'באר שבע'], ['פ["״\'׳]{1,2}ת', 'פתח תקווה'], ['ר["״\'׳]{1,2}ג', 'רמת גן'],
+  ['כ["״\'׳]{1,2}ס', 'כפר סבא'], ['ראשל["״\'׳]{0,2}צ', 'ראשון לציון'], ['י(?:-|["״\'׳]{1,2})ם', 'ירושלים'],
+];
+/** 'סושי בת"א' → "סושי בתל אביב" */
+export function expandShort(text: string): string {
+  let s = text;
+  for (const [short, full] of SHORT) s = s.replace(new RegExp(`(^|[\\s,])(ב?)${short}(?=[\\s,]|$)`, 'g'), `$1$2${full}`);
   return s;
 }
 
@@ -83,6 +96,9 @@ interface Entry { row: Row; names: { raw: string; n: string; p: string; s: strin
 
 /** Names people use that differ from the official ones. */
 const EXTRA_NAMES: Record<string, string[]> = {
+  'ראשון לציון': ['ראשון', 'rishon lezion', 'rishon'],
+  'פתח תקווה': ['petah tikva', 'petach tikva'],
+  'הרצליה': ['herzliya'],
   'תל אביב - יפו': ['תל אביב', 'יפו', 'tel aviv', 'jaffa', 'tel aviv yafo'],
   'מודיעין-מכבים-רעות': ['מודיעין', 'מכבים', 'רעות', 'modiin'],
   'ירושלים': ['jerusalem'],
@@ -93,7 +109,13 @@ const EXTRA_NAMES: Record<string, string[]> = {
 };
 
 /** Words people search for food that are also the name of a town ("מסעדה" is a village in the Golan). */
-const EVERYDAY_WORDS = new Set(['מסעדה', 'שקד', 'עוף', 'תמר', 'רימון', 'שוק']);
+const EVERYDAY_WORDS = new Set(['שרונה', 'מסעדה', 'שקד', 'עוף', 'תמר', 'רימון', 'שוק']);
+
+/** Cities, for text like "ארומה חולון". The sizes in the list itself are partial. */
+const CITIES = new Set(('תל אביב - יפו,ירושלים,חיפה,ראשון לציון,פתח תקווה,אשדוד,נתניה,באר שבע,חולון,בני ברק,רמת גן,אשקלון,רחובות,בת ים,בית שמש,כפר סבא,הרצליה,חדרה,' +
+  'מודיעין-מכבים-רעות,רעננה,לוד,רמלה,נצרת,הוד השרון,רמת השרון,גבעתיים,נהריה,קרית גת,קרית אתא,קרית ביאליק,קרית ים,קרית מוצקין,קרית אונו,קרית שמונה,קרית מלאכי,קרית טבעון,' +
+  'עפולה,יבנה,אילת,נס ציונה,עכו,אלעד,ראש העין,כרמיאל,טבריה,נוף הגליל,נתיבות,שדרות,אופקים,ערד,דימונה,צפת,מגדל העמק,טירת כרמל,נשר,אור יהודה,יהוד-מונוסון,גבעת שמואל,' +
+  'גדרה,זכרון יעקב,מבשרת ציון,אריאל,מעלה אדומים').split(','));
 
 let entries: Entry[] | null = null;
 let loading: Promise<Entry[]> | null = null;
@@ -127,6 +149,26 @@ function buildEntries(rows: Row[]): Entry[] {
     return { row, names: list.filter((x) => x.n.length > 1) };
   });
 }
+
+/** The town with exactly this name, once the list has loaded. Never a guess, and never an everyday word. */
+export function exactTown(text: string): TownMatch | null {
+  const n = normalize(stripSettlementWord(text));
+  if (!entries || n.length < 2 || EVERYDAY_WORDS.has(n)) return null;
+  const p = plain(n);
+  let best: TownMatch | null = null;
+  for (const { row, names } of entries) {
+    const hit = names.find((x) => x.n === n) ?? (n.length >= 6 ? names.find((x) => x.p === p) : undefined);
+    if (!hit) continue;
+    const [he, en, lat, lng, checked, size] = row;
+    const score = (hit.n === n ? 1 : 0.99) * hit.weight + size * 0.004;
+    if (best && best.score >= score) continue;
+    best = { he, en, point: lat != null && lng != null ? { lat, lng } : null, checked: !!checked && lat != null, kind: 'exact', alias: hit.raw, score, size: CITIES.has(he) ? 2 : 0 };
+  }
+  return best;
+}
+
+/** Resolves when the list of towns is ready for exactTown. */
+export const townsReady = () => load().then(() => undefined);
 
 /** Start loading the list early, e.g. when the search box gets focus. */
 export const preloadTowns = () => { load().catch(() => undefined); };
@@ -169,9 +211,11 @@ const SURE = 0.78;
 
 /** The towns whose name fits what was typed, best first. Empty when nothing is close. */
 export async function matchTowns(text: string, limit = 4): Promise<TownMatch[]> {
-  const cleaned = normalize(stripSettlementWord(text));
+  let cleaned = normalize(stripSettlementWord(expandShort(text)));
   if (cleaned.length < 2 || /\d/.test(cleaned) || cleaned.split(' ').length > 4) return [];
   const list = await load();
+  // "בתל אביב" is the town after "ב"
+  if (/^ב./.test(cleaned) && !exactTown(cleaned) && exactTown(cleaned.slice(1))) cleaned = cleaned.slice(1);
   const q = { n: cleaned, p: plain(cleaned), s: sound(cleaned) };
   const found: TownMatch[] = [];
   for (const { row, names } of list) {
