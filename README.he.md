@@ -31,7 +31,7 @@
 <p align="center" dir="rtl">
   &rlm;Okeat היא מפה דו־לשונית של יותר מ־<b>20,000</b> מקומות אוכל בכל הארץ, עם מידע מי כשר, טבעוני, צמחוני או ללא גלוטן.<br>
   &rlm;אנשים מוסיפים מקומות, אחרים מאשרים אותם, ומסד הנתונים עצמו אוכף כל כלל.<br><br>
-  &rlm;📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">ראיון חי ברשת 13</a></b>: בתוכנית "פותחים יום" של ירדן הראל ואלעד זוהר, על Okeat, "הווייז של המסעדות".<br>
+  &rlm;📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">ראיון חי ברשת 13</a></b>: הוזמנתי לתוכנית "פותחים יום" של אלעד זוהר כדי לספר מה זה Okeat ואיך משתמשים בו, איך נולד הרעיון, על לימודים בתקופת ה־AI ועל פרויקטים נוספים שאני אוהבת לפתח.<br>
   &rlm;📺 <b><a href="https://noyaadivi.github.io/noya-website/#press">ראיון חי בכאן 11</a></b>: בתוכנית של שרון ואורי, על איך נולד Okeat ואיך נבנה.<br>
   &rlm;📰 <b><a href="https://www.mako.co.il/nexter-news/Article-8ef77a1ce2712a1027.htm">כתבה במאקו</a></b>: על Okeat ועל בניית מוצרים אמיתיים כמפתחת בעידן ה־AI.<br>
   &rlm;📰 <b><a href="https://www.israelhayom.co.il/food/food-news/article/22078734">כתבה בישראל היום</a></b>: "הווייז של המסעדות", יותר מ־20 אלף מסעדות על מפה אחת.<br><br>

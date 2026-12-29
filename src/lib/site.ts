@@ -15,7 +15,7 @@ export const PRESS = [
     id: 'r13',
     outlet: ['רשת 13', 'Reshet 13'],
     kind: ['📺 ראיון חי בטלוויזיה', '📺 Live TV interview'],
-    title: ['ב״פותחים יום״ עם ירדן הראל ואלעד זוהר: הווייז של המסעדות', 'On "Potchim Yom" with Yarden Harel and Elad Zohar: the Waze of restaurants'],
+    title: ['ב״פותחים יום״ עם אלעד זוהר: מה זה Okeat, איך נולד הרעיון ולימודים בתקופת ה־AI', 'On "Potchim Yom" with Elad Zohar: what Okeat is, how the idea started and studying in the AI era'],
     cta: ['לצפייה בראיון', 'Watch the interview'],
     href: 'https://noyaadivi.github.io/noya-website/#press',
   },
