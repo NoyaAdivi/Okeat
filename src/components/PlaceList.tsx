@@ -2,7 +2,7 @@
 
 import { placeTypeLabel, type Place } from '@/lib/types';
 import { placeIcon } from '@/lib/emoji';
-import { cuisineLabel } from '@/lib/cuisine';
+import { cuisineLabel, placeFoods } from '@/lib/cuisine';
 import { openStatus } from '@/lib/hours';
 import { estimateTrip, formatDuration } from '@/lib/geo';
 import { cleanName } from '@/lib/text';
@@ -125,7 +125,7 @@ export default function PlaceList({ fromLabel, nothingClose, places, loading, er
                   )}
                 </span>
                 <span className="row2">
-                  <span>{p.cuisine?.length ? p.cuisine.slice(0, 2).map((c) => cuisineLabel(c, lang)).join(', ') : placeTypeLabel(p.place_type, lang)}</span>
+                  <span>{placeFoods(p, 2).map((c) => cuisineLabel(c, lang)).join(', ') || placeTypeLabel(p.place_type, lang)}</span>
                   {st.text && <span className={st.open ? 'st-open' : undefined}>{st.text}</span>}
                 </span>
                 <Badges place={p} />

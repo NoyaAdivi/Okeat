@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { cachedMapPoints, certificateUrl, clearPointsCache, fetchAllPlacesFallback, fetchMapPoints, fetchProfile, fixPlaceLocation, fetchMyVotes, fetchNearby, fetchPlace, fetchQueue, moderateClaim, vote } from '@/lib/places';
 import { FAMILY_MIN, FAMILY_NEEDS, NEED_ORDER, placeToPoint, withoutPending } from '@/lib/claims';
-import { matchesAnyCuisine } from '@/lib/cuisine';
+import { foodsWithPlaces, matchesAnyCuisine } from '@/lib/cuisine';
 import { FILTER_OPTIONS } from '@/lib/filters';
 import type { MapPoint, Need, NeedFilter, PendingClaim, Place } from '@/lib/types';
 import { isOpen } from '@/lib/hours';
@@ -350,6 +350,14 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
   const [points, setPoints] = useState<MapPoint[] | null>(null);
   // The kids / pregnancy filters appear once enough places across the country are confirmed for them.
   // Remembered as the highest count seen, so turning a filter on never makes the button vanish.
+  // Kinds of food with at least two places in the whole country, whatever is filtered now.
+  const [foods, setFoods] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!points) return;
+    let cancelled = false;
+    fetchMapPoints(sb, NO_FILTER).then((all) => { if (!cancelled && all.length) setFoods(foodsWithPlaces(all)); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [sb, points === null, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [familyReady, setFamilyReady] = useState(false);
   useEffect(() => {
     if (familyReady || !points) return;
@@ -1677,6 +1685,7 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
             <>
               <FilterBar
                 familyReady={familyReady}
+                foods={foods}
                 filter={filter}
                 openNow={openNow}
                 // a filter turned on is counted (which one, not who), for the admin to see what people need

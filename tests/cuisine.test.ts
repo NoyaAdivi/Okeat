@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchesCuisine, placeFoods } from '../src/lib/cuisine.ts';
+import { foodsWithPlaces, matchesCuisine, placeFoods } from '../src/lib/cuisine.ts';
 
 const named = (name: string) => ({ name });
 
@@ -42,4 +42,31 @@ test('a hummus place is not a falafel or shawarma place by its type alone', () =
   assert.equal(matchesCuisine({ name: 'חומוס אליהו', place_type: 'hummus' }, 'falafel'), false);
   assert.equal(matchesCuisine({ name: 'חומוס אליהו', place_type: 'hummus' }, 'shawarma'), false);
   assert.equal(matchesCuisine({ name: 'פלאפל ושווארמה', place_type: 'hummus' }, 'falafel'), true);
+});
+
+test('Caucasian food is not Asian food', () => {
+  const p = { name: 'פנינת הקווקז', cuisine: ['asian'] };
+  assert.equal(matchesCuisine(p, 'asian'), false);
+  assert.equal(matchesCuisine(p, 'caucasian'), true);
+  assert.deepEqual(placeFoods(p), ['caucasian']);
+  assert.equal(matchesCuisine({ name: 'וואו סושי', cuisine: ['asian'] }, 'asian'), true);
+});
+
+test('Lebanese and Druze places are found by name', () => {
+  assert.deepEqual(placeFoods({ name: 'הלבנונית', cuisine: ['middle_eastern'] }), ['lebanese']);
+  assert.deepEqual(placeFoods(named('פיתה דרוזית')), ['druze']);
+  assert.equal(matchesCuisine(named('מסעדת אוזבקיסטן'), 'bukharan'), true);
+});
+
+test('a kind of food needs two places to be offered', () => {
+  const found = foodsWithPlaces([named('פיצה א'), named('פיצה ב'), named('מסעדה כורדית')]);
+  assert.equal(found.has('pizza'), true);
+  assert.equal(found.has('kurdish'), false);
+});
+
+test('names that only sound like a kitchen', () => {
+  assert.equal(matchesCuisine({ name: 'מאפיית אריאל-כורדני', cuisine: ['bakery', 'kurdish'] }, 'kurdish'), false);
+  assert.equal(matchesCuisine({ name: 'מסעדה כורדית', cuisine: ['kurdish'] }, 'kurdish'), true);
+  assert.equal(matchesCuisine(named('הלובי'), 'tripolitan'), false);
+  assert.equal(matchesCuisine(named('מסעדה לובית'), 'tripolitan'), true);
 });

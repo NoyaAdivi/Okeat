@@ -37,6 +37,8 @@ export const CUISINES: Record<string, { label: string; en: string; emoji: string
   bar: { label: 'בר ופאב', en: 'Bar & pub', emoji: '🍺' },
   // Israeli home kitchens, by community
   middle_eastern: { label: 'מזרחי', en: 'Middle Eastern', emoji: '🫓' },
+  lebanese: { label: 'לבנוני', en: 'Lebanese', emoji: '🌲' },
+  druze: { label: 'דרוזי', en: 'Druze', emoji: '🍃' },
   moroccan: { label: 'מרוקאי', en: 'Moroccan', emoji: '🫕' },
   iraqi: { label: 'עיראקי', en: 'Iraqi', emoji: '🍲' },
   kurdish: { label: 'כורדי', en: 'Kurdish', emoji: '🥣' },
@@ -46,6 +48,7 @@ export const CUISINES: Record<string, { label: string; en: string; emoji: string
   tunisian: { label: 'תוניסאי', en: 'Tunisian', emoji: '🫑' },
   ethiopian: { label: 'אתיופי', en: 'Ethiopian', emoji: '🥘' },
   georgian: { label: 'גאורגי', en: 'Georgian', emoji: '🧀' },
+  caucasian: { label: 'קווקזי', en: 'Caucasian', emoji: '⛰️' },
   bukharan: { label: 'בוכרי', en: 'Bukharan', emoji: '🥕' },
   ashkenazi: { label: 'אשכנזי', en: 'Ashkenazi', emoji: '🥔' },
   balkan: { label: 'בלקני', en: 'Balkan', emoji: '🍅' },
@@ -77,7 +80,7 @@ export const CUISINE_GROUPS: { id: string; label: string; en: string; items: str
   { id: 'dishes', label: 'מנות אהובות', en: 'Favorite dishes', items: ['pizza', 'burger', 'schnitzel', 'falafel', 'hummus', 'shawarma', 'sabich', 'skewers', 'burekas', 'shakshuka', 'sandwich', 'bagel', 'salad', 'poke', 'sushi'] },
   { id: 'meat', label: 'בשר, עוף ודגים', en: 'Meat, chicken and fish', items: ['meat', 'steak_house', 'chicken', 'fish', 'seafood'] },
   { id: 'sweet', label: 'בתי קפה ומתוקים', en: 'Cafés and sweets', items: ['coffee_shop', 'breakfast', 'bakery', 'dessert', 'ice_cream', 'chocolate', 'waffle', 'juice', 'bar'] },
-  { id: 'home', label: 'מטבחי העדות', en: 'Community kitchens', items: ['middle_eastern', 'moroccan', 'iraqi', 'kurdish', 'persian', 'yemeni', 'tripolitan', 'tunisian', 'ethiopian', 'georgian', 'bukharan', 'ashkenazi', 'balkan', 'russian'] },
+  { id: 'home', label: 'מטבחי העדות', en: 'Community kitchens', items: ['middle_eastern', 'lebanese', 'druze', 'moroccan', 'iraqi', 'kurdish', 'persian', 'yemeni', 'tripolitan', 'tunisian', 'ethiopian', 'georgian', 'caucasian', 'bukharan', 'ashkenazi', 'balkan', 'russian'] },
   { id: 'world', label: 'מטבחים מהעולם', en: 'World kitchens', items: ['italian', 'french', 'spanish', 'greek', 'turkish', 'american', 'mexican', 'argentinian', 'asian', 'japanese', 'chinese', 'thai', 'vietnamese', 'korean', 'indian'] },
   { id: 'diet', label: 'סגנון', en: 'Style', items: ['vegan', 'vegetarian', 'healthy'] },
 ];
@@ -100,8 +103,8 @@ const NAME_HINTS: Record<string, RegExp> = {
   burger: /בורגר|burger/i,
   sushi: /סושי|sushi/i,
   japanese: /יפנ|ראמן|ramen|japan|sushi|סושי/i,
-  chinese: /סינית|סיני(?=\s|$)|china|chinese|wok|ווק/i,
-  asian: /תאילנד|אסיה|אסיית|וייטנאמ|נודל|ווק|ראמן|\basian?\b|\bthai|wok|noodle|ramen|sushi|סושי|(?:^|\s)פו(?=\s|$)|\bpho\b/i,
+  chinese: /סינית|סיני(?=\s|$)|china|chinese|wok|ווק(?!ז)/i,
+  asian: /תאילנד|אסיה|אסיית|וייטנאמ|נודל|ווק(?!ז)|ראמן|\basian?\b|\bthai|wok|noodle|ramen|sushi|סושי|(?:^|\s)פו(?=\s|$)|\bpho\b/i,
   indian: /(?:^|\s)[הו]?הודי(?:ת)?(?=\s|$)|\bindian?\b|curry|(?:^|\s)קארי(?=\s|$)|טנדור|tandoor/i,
   italian: /איטלק|פסטה|italia|italy|pasta|trattoria|osteria|pizz|פיצה|פיצר|פיצת|פיצל/i,
   mexican: /מקסיק|טאקו|בוריטו|mexic|taco|burrito/i,
@@ -132,17 +135,20 @@ const NAME_HINTS: Record<string, RegExp> = {
   chocolate: /שוקולד|chocolat/i,
   waffle: /וופל|(?:^|\s)קרפ|waffle|cr[eê]pe/i,
   bar: /פאב|\bpub\b|בירה|\bbeer/i,
+  lebanese: /לבנונ|לבנון|leban/i,
+  druze: /דרוז|druze/i,
+  caucasian: /קווקז|קוקז|caucas|kavkaz/i,
   moroccan: /מרוקא|maroc|morocc/i,
   iraqi: /עיראק|iraq|קובה|kubb/i,
   kurdish: /כורד|kurd/i,
   persian: /(?:^|\s)[הו]?פרסי(?:ת)?(?=\s|$)|persia|\biran/i,
   yemeni: /תימנ|yemen|ג['׳]?חנון|מלאווח|jachnun|malawach/i,
-  tripolitan: /טריפול|לוב(?:י|ית)|tripol|libya/i,
+  tripolitan: /טריפול|לובית|(?:אוכל|מטבח) לובי|tripol|libya/i,
   tunisian: /תוניס|tunis/i,
   ethiopian: /אתיופ|ethiop|אינג'רה|injera/i,
   georgian: /גאורג|גרוזינ|georgia|חצ['׳]?פורי|khachapuri|חינקלי|khinkali/i,
-  bukharan: /בוכר|bukhar|פלוב|plov/i,
-  ashkenazi: /אשכנז|ashkenaz/i,
+  bukharan: /בוכר|bukhar|אוזבק|uzbek|פלוב|plov/i,
+  ashkenazi: /אשכנז|ashkenaz|פולני|הונגרי|hungarian/i,
   balkan: /בלקנ|בולגר|רומני|balkan|bulgar|romania/i,
   russian: /רוסי(?:ת)?(?=\s|$)|russia|פלמני|pelmeni/i,
   french: /צרפת|french|bistro|ביסטרו|brasserie/i,
@@ -171,8 +177,15 @@ const TYPE_HINTS: Record<string, string[]> = {
 export const matchesAnyCuisine = (p: { name: string; place_type?: string | null; cuisine?: string[] | null }, list: string[]) =>
   list.some((c) => matchesCuisine(p, c));
 
+// Saved kinds of food that came from misreading the name: "קווקז" has "ווק" (wok) inside it,
+// "כורדני" is a neighborhood and "Kurdi" is a person.
+const misread = (name: string, c: string) =>
+  ((c === 'asian' || c === 'chinese') && NAME_HINTS.caucasian.test(name) && !NAME_HINTS.asian.test(name))
+  || (c === 'kurdish' && /כורדני|kurdi'?s?\b/i.test(name));
+
 /** Does this place belong to the category? Stored categories first, then type, then the name. */
 export function matchesCuisine(p: { name: string; place_type?: string | null; cuisine?: string[] | null }, c: string): boolean {
+  if (misread(p.name, c)) return false;
   if (p.cuisine?.includes(c)) return true;
   if (c === 'middle_eastern' && p.cuisine?.some((x) => ['hummus', 'falafel', 'shawarma'].includes(x))) return true;
   if (c === 'asian' && p.cuisine?.some((x) => ['sushi', 'japanese', 'chinese', 'thai', 'vietnamese', 'korean', 'poke'].includes(x))) return true;
@@ -186,13 +199,23 @@ const COVERED_BY: Record<string, string[]> = {
   chicken: ['schnitzel'],
   japanese: ['sushi'],
   italian: ['pizza'],
-  middle_eastern: ['hummus', 'falafel', 'shawarma'],
+  middle_eastern: ['hummus', 'falafel', 'shawarma', 'lebanese', 'druze'],
   steak_house: ['meat'],
 };
 
 /** The food a place serves, the same way the filters see it. A few at most, the exact ones first. */
 export function placeFoods(p: { name: string; place_type?: string | null; cuisine?: string[] | null }, max = 3): string[] {
-  const stored = (p.cuisine ?? []).filter((c) => CUISINES[c]);
+  const stored = (p.cuisine ?? []).filter((c) => CUISINES[c] && !misread(p.name, c));
   const found = [...new Set([...stored, ...ALL_CUISINE_FILTERS.filter((c) => matchesCuisine(p, c))])];
   return found.filter((c) => !COVERED_BY[c]?.some((x) => found.includes(x))).slice(0, max);
+}
+
+/** The kinds of food that at least `min` places serve. A filter with nothing behind it only disappoints. */
+export function foodsWithPlaces(places: { name: string; place_type?: string | null; cuisine?: string[] | null }[], min = 2): Set<string> {
+  const out = new Set<string>();
+  for (const c of ALL_CUISINE_FILTERS) {
+    let n = 0;
+    for (const p of places) if (matchesCuisine(p, c) && ++n >= min) { out.add(c); break; }
+  }
+  return out;
 }
