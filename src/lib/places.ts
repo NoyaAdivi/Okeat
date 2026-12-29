@@ -78,6 +78,22 @@ export async function addFromWholeMap(
 }
 
 /**
+ * Places for a food or a name, nearest first. The whole country is already loaded for the map, so only the
+ * details of the nearest matches are asked for, instead of ever wider searches.
+ */
+export async function fetchMatching(
+  sb: SupabaseClient,
+  opts: { lat: number; lng: number; filter: NeedFilter; query?: string; cuisine?: string[]; signal?: AbortSignal },
+): Promise<Place[]> {
+  const CLOSE_M = 3000;
+  const all = await fetchMapPoints(sb, opts.filter, opts.query, opts.cuisine, opts.signal);
+  const close = all.filter((p) => haversine(opts, p) <= CLOSE_M).length;
+  // many close by: one request brings them all
+  const rows = close >= 25 ? await fetchNearby(sb, { ...opts, radiusM: CLOSE_M, limit: 500 }) : [];
+  return addFromWholeMap(sb, rows, opts, 40);
+}
+
+/**
  * Backup for the whole-country map when map_points isn't in the database yet (migration 0005 not run):
  * every place in Israel through nearby_places, 1000 at a time.
  */
@@ -118,9 +134,15 @@ function cacheSet(key: string, data: unknown) {
 // After a change on this device the map has to show it now, so the shared copy is skipped.
 let wantFresh = false;
 
+/** Ask for the places again, e.g. after something was added. */
+export function forgetPoints() {
+  recent.clear();
+  loadingNow.clear();
+}
+
 export function clearPointsCache() {
   wantFresh = true;
-  recent.clear();
+  forgetPoints();
   try {
     for (const k of Object.keys(sessionStorage)) if (k.startsWith('okeat:pts:')) sessionStorage.removeItem(k);
   } catch { /* blocked */ }
@@ -144,21 +166,44 @@ function remember(key: string, data: MapPoint[]) {
 const pointsKey = (filter: NeedFilter, query?: string, cuisine?: string[]) =>
   `okeat:pts:${JSON.stringify([filter, query?.trim() || '', cuisine ?? []])}`;
 
-/** Every matching place in the country. Pages are fetched 4 at a time. */
+// The country's places being loaded now, so the list and the map share one download.
+const loadingNow = new Map<string, Promise<MapPoint[]>>();
+
+/** Every matching place in the country. Food and names are checked here, on the places already loaded. */
 export async function fetchMapPoints(sb: SupabaseClient, filter: NeedFilter, query?: string, cuisine?: string[], signal?: AbortSignal): Promise<MapPoint[]> {
+  const key = pointsKey(filter);
+  let all = cachedMapPoints(filter);
+  if (!all) {
+    let load = loadingNow.get(key);
+    if (!load) {
+      const mine = loadMapPoints(sb, filter).finally(() => { if (loadingNow.get(key) === mine) loadingNow.delete(key); });
+      load = mine;
+      loadingNow.set(key, mine);
+    }
+    all = await load;
+  }
+  if (signal?.aborted) throw new Error('Cancelled');
+  if (cuisine?.length) {
+    all = cachedMapPoints(filter, '', cuisine) ?? all.filter((p) => matchesAnyCuisine(p, cuisine));
+    remember(pointsKey(filter, '', cuisine), all);
+  }
   // A name is looked for here and not in the database, so quotes and hyphens don't have to match.
   if (query?.trim()) {
-    const all = cachedMapPoints(filter, '', cuisine) ?? await fetchMapPoints(sb, filter, '', cuisine, signal);
     let found = all.filter((p) => nameFits(p.name, query));
     // a typo in the name, unless it is really a town or an address
     if (!found.length && !looksLikeAddress(query) && !(await bestTown(query).catch(() => null))) found = all.filter((p) => nameAlmostFits(p.name, query));
     remember(pointsKey(filter, query, cuisine), found);
     return found;
   }
-  const plain = !query?.trim() && !cuisine?.length && Object.values(filter).every((v) => v === null || v === undefined);
+  return all;
+}
+
+/** All the places that fit the filters. Pages are fetched 4 at a time. */
+async function loadMapPoints(sb: SupabaseClient, filter: NeedFilter): Promise<MapPoint[]> {
+  const plain = Object.values(filter).every((v) => v === null || v === undefined);
   // Without a typed search, the server's shared copy answers (filters included), so a crowd of
   // visitors doesn't send the database one big request each.
-  if (!query?.trim() && !wantFresh) {
+  if (!wantFresh) {
     try {
       const params = new URLSearchParams();
       if (filter.kosher != null) params.set('k', String(filter.kosher));
@@ -167,15 +212,13 @@ export async function fetchMapPoints(sb: SupabaseClient, filter: NeedFilter, que
       const extra = extraParam(filter).p_extra;
       if (extra) params.set('x', JSON.stringify(Object.fromEntries(Object.entries(extra).sort())));
       const qs = params.toString();
-      const res = await fetch(qs ? `/api/points?${qs}` : '/api/points', { signal });
+      const res = await fetch(qs ? `/api/points?${qs}` : '/api/points');
       const data = res.ok ? ((await res.json()) as MapPoint[]) : null;
       if (Array.isArray(data) && (data.length > 1000 || !plain)) {
-        const result = cuisine?.length ? data.filter((p) => matchesAnyCuisine(p, cuisine)) : data;
-        remember(pointsKey(filter, query, cuisine), result);
-        return result;
+        remember(pointsKey(filter), data);
+        return data;
       }
-    } catch (e) {
-      if (signal?.aborted) throw e;
+    } catch {
       // otherwise the pages below still work
     }
   }
@@ -188,11 +231,11 @@ export async function fetchMapPoints(sb: SupabaseClient, filter: NeedFilter, que
         p_min_kosher: filter.kosher,
         p_min_vegan: filter.vegan,
         p_min_gluten_free: filter.gluten_free,
-        p_query: query?.trim() || null,
+        p_query: null,
         ...extraParam(filter),
       })
       .range(from, from + PAGE - 1);
-    const { data, error } = await (signal ? request.abortSignal(signal) : request);
+    const { data, error } = await request;
     if (error) throw error;
     return (data ?? []) as MapPoint[];
   };
@@ -201,13 +244,11 @@ export async function fetchMapPoints(sb: SupabaseClient, filter: NeedFilter, que
     const batch = await Promise.all(Array.from({ length: PARALLEL }, (_, i) => page(from + i * PAGE)));
     for (const rows of batch) out.push(...rows);
     if (batch.some((rows) => rows.length < PAGE)) break;
-    if (signal?.aborted) throw new Error('Cancelled');
   }
-  const result = cuisine?.length ? out.filter((p) => matchesAnyCuisine(p, cuisine)) : out;
-  remember(pointsKey(filter, query, cuisine), result);
+  remember(pointsKey(filter), out);
   // The whole map is big: only the plain version survives a reload.
-  if (!query?.trim() && !cuisine?.length && Object.values(filter).every((v) => v === null || v === undefined)) cacheSet(pointsKey(filter, query, cuisine), result);
-  return result;
+  if (plain) cacheSet(pointsKey(filter), out);
+  return out;
 }
 
 export interface SiteStats { places: number; kosher: number; vegan: number; gluten_free: number }

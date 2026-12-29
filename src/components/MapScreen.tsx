@@ -39,7 +39,7 @@ import PlaceExtras from './PlaceExtras';
 import { findAreas, findCity, searchPlaces, townSpot } from '@/lib/geocode';
 import { knownArea } from '@/lib/areas';
 import { closeName, exactTown, expandShort, normalize, matchTowns, townsReady, preloadTowns, splitStreetTown, stripSettlementWord, switchKeyboard, type TownMatch } from '@/lib/townSearch';
-import { addFromWholeMap, logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
+import { fetchMatching, forgetPoints, logCity, logFilter, logPlaceView, logSearch, logSearchMiss } from '@/lib/places';
 import { isCityName, looksLikeAddress } from '@/lib/checks';
 import { parseSearch as parse } from '@/lib/smartSearch';
 import DisplayToggles from './DisplayToggles';
@@ -316,6 +316,9 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     return () => clearTimeout(t);
   }, [wanted]);
 
+  // the search the places on the screen belong to
+  const shownFor = useRef<typeof settled | null>(null);
+  const refreshed = useRef(0);
   // 3. Places around the search center.
   useEffect(() => {
     if (located === 'pending') return;
@@ -323,24 +326,40 @@ export default function MapScreen({ initialPlaceId = null, authError = false, in
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
+    // something was added or changed: the places in memory are old
+    if (refreshed.current !== refreshKey) { refreshed.current = refreshKey; forgetPoints(); }
     // No fixed radius: start close by, and widen step by step until there is enough to show.
+    // A food or a name: the nearest places in the country that fit.
+    const searching = !!settled.query || settled.cuisine.length > 0;
+    // Results of the search before this one must not stay on the screen as if they were the answer.
+    const stale = shownFor.current !== settled ? setTimeout(() => { if (!cancelled) setPlaces([]); }, 350) : undefined;
     (async () => {
+      if (searching) {
+        const at = { ...searchCenter, filter: settled.filter, signal: ctrl.signal };
+        const found = await fetchMatching(sb, { ...at, query: settled.query, cuisine: settled.cuisine }).catch(() => null);
+        if (cancelled) return [];
+        // no place has that name: the food that was asked for
+        if (found && !found.length && settled.query && settled.orFoods.length) return fetchMatching(sb, { ...at, cuisine: settled.orFoods });
+        if (found) return found;
+      }
       let rows: Place[] = [];
       for (const radiusM of RADII_M) {
         rows = await fetchNearby(sb, { ...searchCenter, radiusM, ...settled, limit: radiusM > 50_000 ? 1000 : 500, signal: ctrl.signal });
         if (cancelled || rows.length >= 25) break;
       }
-      if (cancelled) return rows;
-      const all = await addFromWholeMap(sb, rows, { ...searchCenter, ...settled, signal: ctrl.signal }).catch(() => rows);
-      if (cancelled || all.length || !settled.query || !settled.orFoods.length) return all;
-      // no place has that name: the food that was asked for
-      return addFromWholeMap(sb, [], { ...searchCenter, filter: settled.filter, cuisine: settled.orFoods, signal: ctrl.signal }).catch(() => all);
+      return rows;
     })()
-      .then((rows) => !cancelled && setPlaces(rows))
+      .then((rows) => {
+        if (cancelled) return;
+        shownFor.current = settled;
+        clearTimeout(stale);
+        setPlaces(rows);
+      })
       .catch(() => !cancelled && setError(L('לא הצלחנו לטעון מקומות. בדקו את החיבור ונסו שוב.', "We couldn't load places. Check your connection and try again.")))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
+      clearTimeout(stale);
       ctrl.abort();
     };
   }, [sb, located, searchCenter, settled, refreshKey]);

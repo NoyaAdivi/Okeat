@@ -112,7 +112,9 @@ function townAtEnd(q: string): TownMatch | null {
 
 const STREET_WORD = /^(?:רחוב|רח['׳]?|street|st\.?)\s+/i;
 
-export async function searchPlaces(typed: string, from: LatLng, lang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
+export async function searchPlaces(typed: string, from: LatLng, pageLang: 'he' | 'en', signal: AbortSignal): Promise<GeoResult[]> {
+  // results come in the language that was typed, whatever the page is in: they are compared with the text
+  const lang = /[\u05D0-\u05EA]/.test(typed) ? 'he' : /[a-z]/i.test(typed) ? 'en' : pageLang;
   // "הזית 4 מושב גיאה" → "הזית 4 גיאה", and a misspelled town at the end is corrected
   let q = typed;
   try {
